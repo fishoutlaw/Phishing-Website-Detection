@@ -1,0 +1,399 @@
+<title>피싱 차단 기준 조절기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one control strip (model, presets, threshold slider) drives everything below:
+   summary sentence, KPI row, two charts, authentication-view confusion matrix, model table. */
+:root {
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --ink: #15202b;
+  --ink-2: #56626e;
+  --ink-3: #8a949e;
+  --line: #dde2e7;
+  --grid: #e9edf1;
+  --phish: #f47230;        /* categorical slot 2: phishing sites / FAR */
+  --legit: #257de0;        /* categorical slot 1: legitimate sites / FRR */
+  --zone: rgba(244, 114, 48, 0.09);
+  --err-cell: rgba(236, 70, 71, 0.08);
+  --ctrl: #15202b;
+  --ctrl-ink: #ffffff;
+  --font-ui: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111418; --surface: #191d22; --ink: #e8ecf0; --ink-2: #a1abb5; --ink-3: #6f7a85;
+    --line: #2b323a; --grid: #232a31; --phish: #e76624; --legit: #338ced;
+    --zone: rgba(231, 102, 36, 0.13); --err-cell: rgba(235, 98, 99, 0.12);
+    --ctrl: #e8ecf0; --ctrl-ink: #111418; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #191d22; --ink: #e8ecf0; --ink-2: #a1abb5; --ink-3: #6f7a85;
+  --line: #2b323a; --grid: #232a31; --phish: #e76624; --legit: #338ced;
+  --zone: rgba(231, 102, 36, 0.13); --err-cell: rgba(235, 98, 99, 0.12);
+  --ctrl: #e8ecf0; --ctrl-ink: #111418; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-ui);
+  font-size: 15px; line-height: 1.55;
+}
+.wrap {
+  max-width: 1120px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+  display: grid; gap: 20px;
+}
+header { display: grid; gap: 6px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+h1 { margin: 0; font-size: clamp(24px, 3.2vw, 32px); line-height: 1.2; font-weight: 700; text-wrap: balance; }
+.sub { margin: 0; color: var(--ink-2); max-width: 70ch; }
+h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 0; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+/* controls */
+.controls { display: grid; gap: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.label { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button, .preset {
+  font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.seg button[aria-pressed="true"], .preset[aria-pressed="true"] { background: var(--ctrl); color: var(--ctrl-ink); border-color: var(--ctrl); }
+.seg button:hover, .preset:hover { border-color: var(--ink-3); }
+button:focus-visible, input:focus-visible, tr:focus-visible { outline: 2px solid var(--legit); outline-offset: 2px; }
+.slider-box { display: grid; gap: 6px; }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.tval { font-size: 22px; font-weight: 600; }
+input[type="range"] { width: 100%; accent-color: var(--ctrl); height: 28px; margin: 0; }
+.ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-2); gap: 12px; }
+.ends span:last-child { text-align: right; }
+.sentence { margin: 0; font-size: 16px; max-width: 75ch; }
+.sentence b { font-weight: 600; }
+
+/* KPI */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 2px; align-content: start; }
+.kpi .k { font-size: 12px; color: var(--ink-2); font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.kpi .v { font-size: 26px; font-weight: 600; line-height: 1.2; }
+.kpi .h { font-size: 12px; color: var(--ink-2); }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.sw.phish { background: var(--phish); } .sw.legit { background: var(--legit); }
+
+/* charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.chart-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; margin-bottom: 6px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: none; }
+.chart text { font-family: var(--font-num); font-size: 11px; fill: var(--ink-2); }
+.chart .tlabel { fill: var(--ink); font-weight: 600; }
+.tip {
+  position: absolute; pointer-events: none; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 1.5;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); white-space: nowrap; z-index: 2;
+}
+.tip .r { display: flex; align-items: center; gap: 6px; }
+.note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+
+/* matrix + table */
+.lower { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 820px) { .lower { grid-template-columns: minmax(0, 1fr); } }
+.matrix { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; margin-top: 10px; font-size: 13px; }
+.matrix .hd { color: var(--ink-2); font-size: 12px; text-align: center; align-self: end; }
+.matrix .rh { color: var(--ink-2); font-size: 12px; align-self: center; padding-right: 4px; }
+.cell { border: 1px solid var(--line); border-radius: 8px; padding: 10px; text-align: center; display: grid; gap: 2px; }
+.cell .t { font-size: 12px; color: var(--ink-2); }
+.cell .n { font-size: 20px; font-weight: 600; }
+.cell.err { background: var(--err-cell); }
+.tbl-wrap { overflow-x: auto; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--grid); }
+tbody tr[aria-selected="true"] td:first-child { font-weight: 600; }
+tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
+.facts { display: grid; gap: 6px; font-size: 13px; color: var(--ink-2); margin: 0; padding-left: 18px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">사용자 인증 평가 지표 · Phishing URL Detection</div>
+    <h1>피싱 차단 기준 조절기</h1>
+    <p class="sub" id="sub"></p>
+  </header>
+
+  <section class="panel controls" aria-label="조절">
+    <div class="row">
+      <span class="label">모델</span>
+      <div class="seg" id="models" role="group" aria-label="모델 선택"></div>
+    </div>
+    <div class="row">
+      <span class="label">빠른 설정</span>
+      <div class="seg" id="presets" role="group" aria-label="빠른 설정">
+        <button class="preset" data-p="default" type="button">기본값 0.5</button>
+        <button class="preset" data-p="eer" type="button">EER 지점 (FAR = FRR)</button>
+        <button class="preset" data-p="sec" type="button">보안 우선 (FAR ≤ 5%)</button>
+        <button class="preset" data-p="use" type="button">편의 우선 (FRR ≤ 1%)</button>
+      </div>
+    </div>
+    <div class="slider-box">
+      <div class="slider-head">
+        <label class="label" for="t">차단 기준 t · P(피싱) ≥ t 이면 차단</label>
+        <span class="tval num" id="tval">0.500</span>
+      </div>
+      <input type="range" id="t" min="0" max="1" step="0.001" value="0.5">
+      <div class="ends"><span>← 많이 막기 · 보안 우선</span><span>적게 막기 · 편의 우선 →</span></div>
+    </div>
+    <p class="sentence" id="sentence"></p>
+  </section>
+
+  <section class="kpis" aria-label="현재 기준의 지표">
+    <div class="kpi"><div class="k"><span class="sw phish"></span>FAR · 피싱 통과율</div><div class="v num" id="k-far"></div><div class="h">보안 위험 (낮을수록 좋음)</div></div>
+    <div class="kpi"><div class="k"><span class="sw legit"></span>FRR · 정상 차단율</div><div class="v num" id="k-frr"></div><div class="h">사용성 문제 (낮을수록 좋음)</div></div>
+    <div class="kpi"><div class="k">정확도 Accuracy</div><div class="v num" id="k-acc"></div><div class="h">(TA + TR) / 전체</div></div>
+    <div class="kpi"><div class="k">F1 (피싱 탐지)</div><div class="v num" id="k-f1"></div><div class="h num" id="k-pr"></div></div>
+    <div class="kpi"><div class="k">EER (모델 고유값)</div><div class="v num" id="k-eer"></div><div class="h">기준과 무관 · 낮을수록 좋음</div></div>
+  </section>
+
+  <section class="charts">
+    <div class="panel">
+      <div class="chart-head">
+        <h2>기준에 따른 FAR · FRR</h2>
+        <div class="legend"><span><i class="sw phish"></i>FAR 피싱 통과</span><span><i class="sw legit"></i>FRR 정상 차단</span></div>
+      </div>
+      <div class="chart" id="curve"></div>
+      <p class="note">차트를 클릭하거나 끌어서 기준을 바꿀 수 있어요. 두 선이 만나는 점이 EER이에요.</p>
+    </div>
+    <div class="panel">
+      <div class="chart-head">
+        <h2>점수 분포와 차단 구역</h2>
+        <div class="legend"><span><i class="sw legit"></i>정상 사이트 (위)</span><span><i class="sw phish"></i>피싱 사이트 (아래)</span></div>
+      </div>
+      <div class="chart" id="hist"></div>
+      <p class="note">음영 구역(t 오른쪽)에 들어온 사이트가 차단돼요. 피싱이 왼쪽에 남으면 FA, 정상이 오른쪽에 들어가면 FR이에요.</p>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="panel">
+      <h2>인증 관점 혼동행렬</h2>
+      <div class="matrix" id="matrix"></div>
+      <p class="note">정상 사이트를 정당한 사용자, 피싱 사이트를 공격자로 본 인증 관점이에요.</p>
+    </div>
+    <div class="panel">
+      <h2>모델 비교 (기본값 0.5 기준)</h2>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th>모델</th><th>특징 수</th><th>EER</th><th>AUC</th><th>정확도</th><th>F1</th><th>FAR</th><th>FRR</th><th>예측 µs/URL</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p class="note">행을 누르면 그 모델로 바뀌어요. "URL only"는 DNS·WHOIS·페이지 접속 없이 URL 문자열만 보는 경량 모델이에요.</p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>데이터 한계</h2>
+    <ul class="facts" id="facts"></ul>
+  </section>
+</div>
+
+<script>
+const DATA = /*__DATA__*/null;
+(function () {
+  const y = DATA.labels, N = y.length;
+  const nP = y.reduce((a, v) => a + v, 0), nL = N - nP;
+  const M = DATA.models;
+  const pct = v => (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + '%';
+  const fmt = n => n.toLocaleString('ko-KR');
+
+  M.forEach(m => {
+    const p = [], l = [];
+    m.scores.forEach((s, i) => (y[i] === 1 ? p : l).push(s));
+    p.sort((a, b) => a - b); l.sort((a, b) => a - b);
+    m._p = p; m._l = l;
+    const u = Array.from(new Set(m.scores)).sort((a, b) => a - b);
+    u.push(1.00001);
+    m._cand = u;
+  });
+  function below(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < x) lo = mid + 1; else hi = mid; } return lo; }
+  function rates(m, t) {
+    const fa = below(m._p, t), tr = nP - fa, ta = below(m._l, t), fr = nL - ta;
+    const prec = tr + fr ? tr / (tr + fr) : 0, rec = tr / nP;
+    return { ta, tr, fa, fr, far: fa / nP, frr: fr / nL, acc: (ta + tr) / N, prec, rec, f1: prec + rec ? 2 * prec * rec / (prec + rec) : 0 };
+  }
+  function eerPoint(m) {
+    let best = null;
+    m._cand.forEach(c => { const r = rates(m, c), d = Math.abs(r.far - r.frr); if (!best || d < best.d) best = { d, c }; });
+    return best.c;
+  }
+  function presetT(m, p) {
+    if (p === 'default') return 0.5;
+    if (p === 'eer') return eerPoint(m);
+    if (p === 'sec') { for (let i = m._cand.length - 1; i >= 0; i--) if (rates(m, m._cand[i]).far <= 0.05) return m._cand[i]; return 0; }
+    if (p === 'use') { for (const c of m._cand) if (rates(m, c).frr <= 0.01) return c; return 1; }
+  }
+
+  let cur = Math.max(0, M.findIndex(m => m.name === 'XGBoost')), t = 0.5, preset = 'default';
+  const $ = id => document.getElementById(id);
+  const slider = $('t');
+
+  // header + facts
+  const I = DATA.info;
+  $('sub').textContent = `테스트 URL ${fmt(I.test_rows)}개 (정상 ${fmt(I.test_legit)} · 피싱 ${fmt(I.test_phish)})로 계산했어요. 차단 기준을 움직이면 피싱을 얼마나 막고 정상 사이트를 얼마나 잘못 막는지가 바로 바뀌어요.`;
+  $('facts').innerHTML = [
+    `전체 ${fmt(I.rows)}행 중 서로 다른 특징 조합은 ${fmt(I.distinct_rows)}개뿐이에요.`,
+    `특징이 완전히 같은데 정상·피싱 라벨이 섞인 조합이 ${fmt(I.mixed_vectors)}개(${fmt(I.mixed_rows)}행)라, 어떤 모델도 정확도 ${pct(I.accuracy_ceiling)}를 넘기 어려워요.`,
+    `테스트 행의 ${pct(I.test_overlap_with_train)}는 학습 데이터에 똑같은 특징 행이 있어서, 처음 보는 피싱에 대한 성능은 이보다 낮을 수 있어요.`
+  ].map(s => `<li>${s}</li>`).join('');
+
+  // model buttons + table
+  $('models').innerHTML = M.map((m, i) => `<button type="button" data-i="${i}">${m.name}</button>`).join('');
+  $('tbody').innerHTML = M.map((m, i) => `<tr tabindex="0" data-i="${i}"><td>${m.name}</td><td class="num">${m.features}</td><td class="num">${pct(m.eer)}</td><td class="num">${m.auc.toFixed(3)}</td><td class="num">${pct(m.acc)}</td><td class="num">${pct(m.f1)}</td><td class="num">${pct(m.far)}</td><td class="num">${pct(m.frr)}</td><td class="num">${m.us.toFixed(1)}</td></tr>`).join('');
+  $('models').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectModel(+b.dataset.i); });
+  $('tbody').addEventListener('click', e => { const r = e.target.closest('tr'); if (r) selectModel(+r.dataset.i); });
+  $('tbody').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const r = e.target.closest('tr'); if (r) { e.preventDefault(); selectModel(+r.dataset.i); } } });
+  $('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (b) applyPreset(b.dataset.p); });
+  slider.addEventListener('input', () => { t = parseFloat(slider.value); preset = null; render(); });
+
+  function selectModel(i) { cur = i; if (preset) t = presetT(M[cur], preset); render(); }
+  function applyPreset(p) { preset = p; t = presetT(M[cur], p); render(); }
+  function setT(v) { t = Math.min(1, Math.max(0, v)); preset = null; render(); }
+
+  // ---------- curve chart ----------
+  const CW = 560, CH = 300, cm = { l: 46, r: 18, t: 22, b: 40 };
+  const cx = v => cm.l + v * (CW - cm.l - cm.r), cy = v => cm.t + (1 - v) * (CH - cm.t - cm.b);
+  const curveEl = $('curve');
+  function curveSVG(m, r) {
+    const pts = { far: [], frr: [] };
+    for (let k = 0; k <= 500; k++) { const tt = k / 500, q = rates(m, tt); pts.far.push(`${cx(tt).toFixed(1)},${cy(q.far).toFixed(1)}`); pts.frr.push(`${cx(tt).toFixed(1)},${cy(q.frr).toFixed(1)}`); }
+    const te = eerPoint(m), ye = m.eer;
+    let g = '';
+    [0, 0.25, 0.5, 0.75, 1].forEach(v => {
+      g += `<line x1="${cm.l}" x2="${CW - cm.r}" y1="${cy(v)}" y2="${cy(v)}" stroke="var(--grid)" stroke-width="1"/>`;
+      g += `<text x="${cm.l - 8}" y="${cy(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+      g += `<text x="${cx(v)}" y="${CH - cm.b + 18}" text-anchor="middle">${v.toFixed(2)}</text>`;
+    });
+    g += `<text x="${(cm.l + CW - cm.r) / 2}" y="${CH - 4}" text-anchor="middle">차단 기준 t</text>`;
+    g += `<rect x="${cx(t)}" y="${cm.t}" width="${Math.max(0, cx(1) - cx(t))}" height="${CH - cm.t - cm.b}" fill="var(--zone)"/>`;
+    g += `<polyline points="${pts.frr.join(' ')}" fill="none" stroke="var(--legit)" stroke-width="2" stroke-linejoin="round"/>`;
+    g += `<polyline points="${pts.far.join(' ')}" fill="none" stroke="var(--phish)" stroke-width="2" stroke-linejoin="round"/>`;
+    g += `<text x="${cx(0) + 6}" y="${cy(1) - 6}">FRR</text><text x="${cx(1) - 6}" y="${cy(1) - 6}" text-anchor="end">FAR</text>`;
+    g += `<circle cx="${cx(te)}" cy="${cy(ye)}" r="5" fill="var(--ink)" stroke="var(--surface)" stroke-width="2"/>`;
+    const eerLeft = te > 0.6;
+    g += `<text x="${cx(te) + (eerLeft ? -9 : 9)}" y="${cy(ye) - 9}" text-anchor="${eerLeft ? 'end' : 'start'}" class="tlabel">EER ${pct(m.eer)}</text>`;
+    g += `<line x1="${cx(t)}" x2="${cx(t)}" y1="${cm.t - 6}" y2="${CH - cm.b}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    g += `<circle cx="${cx(t)}" cy="${cy(r.far)}" r="4.5" fill="var(--phish)" stroke="var(--surface)" stroke-width="2"/>`;
+    g += `<circle cx="${cx(t)}" cy="${cy(r.frr)}" r="4.5" fill="var(--legit)" stroke="var(--surface)" stroke-width="2"/>`;
+    g += `<line id="cross" x1="0" x2="0" y1="${cm.t}" y2="${CH - cm.b}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
+    g += `<rect id="hit" x="${cm.l}" y="0" width="${CW - cm.l - cm.r}" height="${CH - cm.b + 4}" fill="transparent" style="cursor:crosshair"/>`;
+    return `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="차단 기준에 따른 FAR와 FRR 곡선. EER ${pct(m.eer)}">${g}</svg><div class="tip" hidden></div>`;
+  }
+  function svgX(svg, evt) { const b = svg.getBoundingClientRect(); return (evt.clientX - b.left) / b.width * CW; }
+  let dragging = false;
+  curveEl.addEventListener('pointerdown', e => { const svg = curveEl.querySelector('svg'); if (!e.target.closest('#hit')) return; dragging = true; e.target.setPointerCapture?.(e.pointerId); setT((svgX(svg, e) - cm.l) / (CW - cm.l - cm.r)); });
+  curveEl.addEventListener('pointerup', () => { dragging = false; });
+  curveEl.addEventListener('pointermove', e => {
+    const svg = curveEl.querySelector('svg'); if (!svg) return;
+    const x = svgX(svg, e), tt = Math.min(1, Math.max(0, (x - cm.l) / (CW - cm.l - cm.r)));
+    if (dragging) { setT(tt); return; }
+    const tip = curveEl.querySelector('.tip'), cross = svg.querySelector('#cross');
+    if (!e.target.closest('#hit')) { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
+    const q = rates(M[cur], tt);
+    cross.setAttribute('x1', cx(tt)); cross.setAttribute('x2', cx(tt)); cross.setAttribute('visibility', 'visible');
+    tip.innerHTML = `<div class="num">t = ${tt.toFixed(3)}</div><div class="r"><i class="sw phish"></i>FAR <span class="num">${pct(q.far)}</span></div><div class="r"><i class="sw legit"></i>FRR <span class="num">${pct(q.frr)}</span></div>`;
+    placeTip(curveEl, tip, e);
+  });
+  curveEl.addEventListener('pointerleave', () => { const tip = curveEl.querySelector('.tip'); if (tip) tip.hidden = true; const c = curveEl.querySelector('#cross'); if (c) c.setAttribute('visibility', 'hidden'); });
+
+  function placeTip(box, tip, e) {
+    tip.hidden = false;
+    const b = box.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let left = e.clientX - b.left + 14, top = e.clientY - b.top - h - 10;
+    if (left + w > b.width) left = e.clientX - b.left - w - 14;
+    if (top < 0) top = e.clientY - b.top + 16;
+    tip.style.left = Math.max(0, left) + 'px'; tip.style.top = top + 'px';
+  }
+
+  // ---------- histogram ----------
+  const HW = 560, HH = 300, hm = { l: 46, r: 18, t: 18, b: 40 }, BINS = 20;
+  const hx = v => hm.l + v * (HW - hm.l - hm.r);
+  const histEl = $('hist');
+  function bar(x, w, base, end, up) {
+    const h = Math.abs(end - base); if (h < 0.5) return '';
+    const r = Math.min(4, h, w / 2);
+    if (up) return `M${x},${base}V${end + r}Q${x},${end} ${x + r},${end}H${x + w - r}Q${x + w},${end} ${x + w},${end + r}V${base}Z`;
+    return `M${x},${base}V${end - r}Q${x},${end} ${x + r},${end}H${x + w - r}Q${x + w},${end} ${x + w},${end - r}V${base}Z`;
+  }
+  function histSVG(m) {
+    const L = new Array(BINS).fill(0), P = new Array(BINS).fill(0);
+    m.scores.forEach((s, i) => { const b = Math.min(BINS - 1, Math.floor(s * BINS)); (y[i] === 1 ? P : L)[b]++; });
+    const max = Math.max(...L, ...P, 1);
+    const base = hm.t + (HH - hm.t - hm.b) / 2, half = (HH - hm.t - hm.b) / 2 - 4;
+    const hy = c => c / max * half;
+    const bw = (HW - hm.l - hm.r) / BINS;
+    let g = `<rect x="${hx(t)}" y="${hm.t}" width="${Math.max(0, hx(1) - hx(t))}" height="${HH - hm.t - hm.b}" fill="var(--zone)"/>`;
+    g += `<text x="${hx(1) - 4}" y="${hm.t + 12}" text-anchor="end" class="tlabel">차단</text><text x="${hx(0) + 4}" y="${hm.t + 12}">허용</text>`;
+    [-1, -0.5, 0.5, 1].forEach(f => {
+      const yy = base - f * half;
+      g += `<line x1="${hm.l}" x2="${HW - hm.r}" y1="${yy}" y2="${yy}" stroke="var(--grid)" stroke-width="1"/>`;
+      g += `<text x="${hm.l - 8}" y="${yy + 4}" text-anchor="end">${Math.round(max * Math.abs(f))}</text>`;
+    });
+    for (let b = 0; b < BINS; b++) {
+      const x = hx(b / BINS) + 1, w = bw - 2;
+      g += `<path d="${bar(x, w, base - 1, base - 1 - hy(L[b]), true)}" fill="var(--legit)"/>`;
+      g += `<path d="${bar(x, w, base + 1, base + 1 + hy(P[b]), false)}" fill="var(--phish)"/>`;
+    }
+    g += `<line x1="${hm.l}" x2="${HW - hm.r}" y1="${base}" y2="${base}" stroke="var(--ink-3)" stroke-width="1"/>`;
+    [0, 0.25, 0.5, 0.75, 1].forEach(v => { g += `<text x="${hx(v)}" y="${HH - hm.b + 18}" text-anchor="middle">${v.toFixed(2)}</text>`; });
+    g += `<text x="${(hm.l + HW - hm.r) / 2}" y="${HH - 4}" text-anchor="middle">모델이 준 피싱 점수 P(피싱)</text>`;
+    g += `<line x1="${hx(t)}" x2="${hx(t)}" y1="${hm.t - 4}" y2="${HH - hm.b}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    for (let b = 0; b < BINS; b++) g += `<rect class="hb" data-b="${b}" x="${hx(b / BINS)}" y="${hm.t}" width="${bw}" height="${HH - hm.t - hm.b}" fill="transparent"/>`;
+    histEl._bins = { L, P };
+    return `<svg viewBox="0 0 ${HW} ${HH}" role="img" aria-label="정상과 피싱 사이트의 점수 분포와 현재 차단 구역">${g}</svg><div class="tip" hidden></div>`;
+  }
+  histEl.addEventListener('pointermove', e => {
+    const tip = histEl.querySelector('.tip'); if (!tip) return;
+    const r = e.target.closest('.hb'); if (!r) { tip.hidden = true; return; }
+    const b = +r.dataset.b, lo = b / BINS, hi = (b + 1) / BINS;
+    const state = hi <= t ? '허용' : lo >= t ? '차단' : '일부 차단';
+    tip.innerHTML = `<div class="num">P(피싱) ${lo.toFixed(2)}–${hi.toFixed(2)} · ${state}</div><div class="r"><i class="sw legit"></i>정상 <span class="num">${fmt(histEl._bins.L[b])}</span>개</div><div class="r"><i class="sw phish"></i>피싱 <span class="num">${fmt(histEl._bins.P[b])}</span>개</div>`;
+    placeTip(histEl, tip, e);
+  });
+  histEl.addEventListener('pointerleave', () => { const tip = histEl.querySelector('.tip'); if (tip) tip.hidden = true; });
+
+  // ---------- render ----------
+  function render() {
+    const m = M[cur], r = rates(m, t);
+    slider.value = t;
+    $('tval').textContent = t > 1 ? '1.000+' : t.toFixed(3);
+    document.querySelectorAll('#models button').forEach((b, i) => b.setAttribute('aria-pressed', i === cur));
+    document.querySelectorAll('#tbody tr').forEach((tr, i) => tr.setAttribute('aria-selected', i === cur));
+    document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === preset));
+    $('k-far').textContent = pct(r.far);
+    $('k-frr').textContent = pct(r.frr);
+    $('k-acc').textContent = pct(r.acc);
+    $('k-f1').textContent = pct(r.f1);
+    $('k-pr').textContent = `Precision ${pct(r.prec)} · Recall ${pct(r.rec)}`;
+    $('k-eer').textContent = pct(m.eer);
+    $('sentence').innerHTML = `${m.name}, 기준 <b class="num">${t > 1 ? '1.000+' : t.toFixed(3)}</b>이면 피싱 사이트 1,000개 중 <b class="num">${Math.round(r.far * 1000)}</b>개가 통과하고, 정상 사이트 1,000개 중 <b class="num">${Math.round(r.frr * 1000)}</b>개가 잘못 차단돼요.`;
+    const cell = (t1, n, err) => `<div class="cell${err ? ' err' : ''}"><span class="t">${t1}</span><span class="n num">${fmt(n)}</span></div>`;
+    $('matrix').innerHTML = `<span></span><span class="hd">허용 (Accept)</span><span class="hd">차단 (Reject)</span>`
+      + `<span class="rh">정상 사이트</span>${cell('TA', r.ta)}${cell('FR', r.fr, true)}`
+      + `<span class="rh">피싱 사이트</span>${cell('FA', r.fa, true)}${cell('TR', r.tr)}`;
+    curveEl.innerHTML = curveSVG(m, r);
+    histEl.innerHTML = histSVG(m);
+  }
+  render();
+})();
+</script>
