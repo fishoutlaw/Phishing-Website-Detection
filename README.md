@@ -1,187 +1,150 @@
-[ ]<p align="middle"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/54288088-6305-43f6-b74e-f23f6184be1b.jpg" width="1000" height="250">
-    ![made-with-jupyter-notebook](https://user-images.githubusercontent.com/130077430/230479936-93dbcbd0-275b-4af7-9231-cceeb91d8a84.svg)![built-by-team-geeks](https://user-images.githubusercontent.com/130077430/230486285-e9e8fdbc-4579-4d0e-a448-550b423199b2.svg)[![forthebadge](http://forthebadge.com/images/badges/built-with-love.svg)](http://forthebadge.com)
-<img alt="GitHub last commit" src="https://img.shields.io/github/last-commit/gangeshbaskerr/DriverDrowsinessDetection-OneAPI"> <img alt="GitHub watchers" src="https://img.shields.io/github/watchers/gangeshbaskerr/DriverDrowsinessDetection-OneAPI?style=social">
-<hr/>
+# 피싱 웹사이트 탐지 (Phishing Website Detection)
+
+URL과 웹페이지에서 뽑은 16가지 특징으로 피싱 사이트를 가려내는 머신러닝 프로젝트입니다.
+결정 트리, 랜덤 포레스트, MLP, XGBoost, 오토인코더, SVM 여섯 가지 모델을 학습하고 정확도를 비교합니다.
+
+> 이 저장소는 컴퓨터보안 과목 팀 프로젝트("AI 기반 보안 시스템 재현 및 확장")를 위해
+> [gangeshbaskerr/Phishing-Website-Detection](https://github.com/gangeshbaskerr/Phishing-Website-Detection)을 포크한 것입니다.
+> 원본 영어 README는 [README_original.md](README_original.md)에 그대로 두었습니다.
+
+## 진행 상황
+
+| 단계 | 상태 | 문서 |
+|---|---|---|
+| 원본 재현 | 완료 (2026-11-29) | [원본 실행 보고서](reports/original_run_report.md) ([PDF](reports/original_run_report.pdf)) |
+| 확장 | 진행 예정 | - |
+
+## 문서 바로가기
+
+| 문서 | 설명 |
+|---|---|
+| 📄 [원본 실행 보고서 (웹)](reports/original_run_report.md) | GitHub에서 바로 읽는 보고서. 그래프와 앱 화면 포함 |
+| 📕 [원본 실행 보고서 (PDF)](reports/original_run_report.pdf) | 같은 내용의 PDF (10쪽). 내려받거나 인쇄용 |
+| 📓 [실행된 노트북](reports/original_run_executed.ipynb) | 재현 실행의 노트북 출력 전체 |
+| 🖼️ [결과 그림 모음](reports/images/) | 그래프 4장, 노트북 출력 화면 2장, 앱 화면 4장 |
+| 📜 [원본 영어 README](README_original.md) | 원작자가 쓴 README 원문 |
+
+## 한눈에 보기
+
+- **데이터**: URL 10,000개 (정상 5,000개, 피싱 5,000개), 특징 16개
+- **최고 성능 (재현)**: MLP 테스트 정확도 86.1%, XGBoost 85.9%
+- **결과를 보여 주는 방식**: 학습 노트북은 모델별 정확도 출력, 비교 표 1개, 그래프 4장을 보여 줍니다.
+  웹 앱(`app.py`, Streamlit)은 URL 하나를 넣으면 "피싱" 또는 "안전" 한 줄만 표시합니다.
+  확률, 판단 근거, 대시보드는 없습니다.
+
+<p align="center"><img src="reports/images/app_02_github_repo.png" width="520" alt="Streamlit 앱 실행 화면"></p>
+
+## 폴더 구조
+
+```
+├── DataFiles/
+│   ├── 1.Benign_list_big_final.csv   정상 URL 원본 목록 (약 35,000개, UNB ISCX-URL-2016)
+│   ├── 2.online-valid.csv            피싱 URL 원본 목록 (14,858개, PhishTank)
+│   ├── 3.legitimate.csv              정상 URL 5,000개에서 뽑은 특징
+│   ├── 4.phishing.csv                피싱 URL 5,000개에서 뽑은 특징
+│   └── 5.urldata.csv                 3번과 4번을 합친 학습용 데이터 (10,000행)
+├── URL Feature Extraction.ipynb      URL에서 특징을 뽑는 노트북
+├── URLFeatureExtraction.py           위 노트북의 .py 버전
+├── Phishing Website Detection_Models & Training.ipynb   모델 학습과 비교 (메인 노트북)
+├── XGBoostClassifier.pickle.dat      메인 노트북이 저장한 XGBoost 모델
+├── mlp_model.pkl                     app.py가 쓰는 MLP 모델 (만든 코드는 저장소에 없음)
+├── app.py                            Streamlit 웹 앱
+├── Phishing_detection_app/           Flutter 앱 코드 일부 (파일이 빠져 있어 빌드 불가)
+├── Phishing Website Detection.pdf    원작자 팀의 발표 자료
+├── requirements.txt                  app.py용 패키지 목록 (원본 그대로)
+├── reports/                          우리 팀 보고서 (마크다운, PDF), 그림, 실행된 노트북
+└── README_original.md                원본 영어 README
+```
+
+## 특징 16개
+
+라벨은 `0 = 정상`, `1 = 피싱`입니다. 특징 값은 대부분 0 또는 1이고, `URL_Depth`만 숫자입니다.
+
+| 구분 | 특징 | 값이 1이 되는 경우 |
+|---|---|---|
+| 주소 | `Have_IP` | URL 문자열 전체가 IP 주소일 때 |
+| 주소 | `Have_At` | URL에 `@`가 있을 때 |
+| 주소 | `URL_Length` | URL 길이가 54자 이상일 때 |
+| 주소 | `URL_Depth` | (숫자) 경로를 `/`로 나눈 단계 수 |
+| 주소 | `Redirection` | `//`가 앞쪽 프로토콜 부분 말고 또 나올 때 |
+| 주소 | `https_Domain` | 도메인 부분에 `https` 글자가 들어 있을 때 |
+| 주소 | `TinyURL` | bit.ly 같은 단축 URL 서비스일 때 |
+| 주소 | `Prefix/Suffix` | 도메인에 `-`가 있을 때 |
+| 도메인 | `DNS_Record` | WHOIS 정보를 찾지 못할 때 |
+| 도메인 | `Web_Traffic` | Alexa 순위가 100,000위 안일 때 (원본 설명과 반대로 구현됨) |
+| 도메인 | `Domain_Age` | 도메인 등록 기간(생성~만료)이 6개월 미만일 때 |
+| 도메인 | `Domain_End` | 만료까지 6개월 이상 남았을 때 |
+| HTML/JS | `iFrame` | 페이지를 받지 못했을 때 (정규식 오류로 페이지를 받으면 거의 항상 0) |
+| HTML/JS | `Mouse_Over` | 페이지를 받지 못했거나, `<script>` 안에 `onmouseover`가 있을 때 |
+| HTML/JS | `Right_Click` | 페이지를 받지 못했거나, 우클릭 차단 코드(`event.button==2`)가 없을 때 |
+| HTML/JS | `Web_Forwards` | 리다이렉트가 3번 이상일 때 |
+
+## 모델과 결과
+
+메인 노트북을 시드 0으로 고정해 다시 실행한 결과입니다. 원본 노트북에 남아 있던 값도 함께 적었습니다.
+
+| 모델 | 주요 설정 | Train (재현) | Test (재현) | Test (원본) |
+|---|---|---|---|---|
+| Decision Tree | `max_depth=5` | 0.813 | 0.815 | 0.820 |
+| Random Forest | `max_depth=5` | 0.819 | 0.818 | 0.824 |
+| MLP | 은닉층 100-100-100, `alpha=0.001` | 0.867 | **0.861** | 0.858 |
+| XGBoost | `learning_rate=0.4`, `max_depth=7` | 0.868 | 0.859 | 0.858 |
+| SVM | 선형 커널, `C=1.0` | 0.802 | 0.801 | 0.806 |
+| Autoencoder | 50 epoch | 0.148 | 0.149 | 0.001 |
+
+오토인코더의 "정확도"는 입력을 다시 만들어 내는 재구성 정확도라서 분류 성능으로 볼 수 없습니다.
+데이터 분할은 80:20 (`random_state=12`)입니다. 자세한 내용은 [원본 실행 보고서](reports/original_run_report.md)에 있습니다.
+
+## 실행 방법
+
+### 1. 패키지 설치
+
+원본 `requirements.txt`에는 xgboost, pandas 등이 빠져 있어서 아래처럼 직접 설치합니다.
 
-# Inspiration  <img src="https://user-images.githubusercontent.com/130077430/230579469-c1263cef-784e-4845-93fb-2f73544e49e1.png" width="90" height="80"> 
-Phishing attacks have emerged as a significant and persistent threat in the digital landscape, targeting individuals, organizations, and even governments. These deceptive techniques employed by cybercriminals aim to trick unsuspecting users into divulging sensitive information, such as login credentials, financial details, or personal data.
+```bash
+pip install pandas numpy scikit-learn xgboost matplotlib seaborn tensorflow jupyter streamlit requests
+```
 
-Research shows that Over 48% of emails sent in 2022 were spam, and up to an estimated 3.4 billion spam emails sent every day. Globally, 323,972 internet users fell victim to phishing attacks in 2021 and With an average of $136 lost per phishing attack, this amounts to $44.2 million stolen by cyber criminals through phishing attacks in 2021.
+Python 3.13, pandas 3.1, scikit-learn 1.9, xgboost 3.4, TensorFlow 2.21 (Keras 3)에서 동작을 확인했습니다.
 
-<img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/64456509-8653-4a6d-9b6c-5335a20b4f14" width="499" height="280"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/119d9a9b-822a-4acc-8dbc-5d89f3ffad15" width="499" height="280">
+### 2. 학습 노트북
 
-<hr/>
+```bash
+jupyter notebook "Phishing Website Detection_Models & Training.ipynb"
+```
 
-# Problem Statement <img src="https://user-images.githubusercontent.com/130077430/230730194-a7389fed-f5fd-48d3-856a-0212057f2500.png" width="90" height="80">
+저장소 루트에서 열고 전체 실행(Run All)을 누르면 30초 정도 걸립니다. 실행이 끝나면 `XGBoostClassifier.pickle.dat`가 새로 저장됩니다.
+명령줄에서 한 번에 돌리려면 다음과 같이 합니다.
 
-Phishing attacks pose a significant threat to online users, compromising their privacy, financial security, and trust in online interactions. Detecting and mitigating phishing sites remains challenging, requiring effective techniques to identify and differentiate between legitimate and malicious websites accurately.
+```bash
+jupyter nbconvert --to notebook --execute "Phishing Website Detection_Models & Training.ipynb" --output executed.ipynb
+```
 
-Existing phishing detection methods often struggle to keep pace with the evolving tactics employed by cybercriminals, necessitating the development of an enhanced approach for phishing site detection. 
+### 3. 웹 앱
 
-Therefore, a critical need is to develop an improved system combining advanced machine learning techniques, feature engineering, and behavioural analysis to detect phishing sites accurately and efficiently. By addressing these challenges, the proposed methodology aims to improve the security of online users, protect their sensitive information, and foster a safer digital environment.
+```bash
+streamlit run app.py
+```
 
-<hr/>
+브라우저에서 http://localhost:8501 을 엽니다.
 
-# Introduction <img src="https://user-images.githubusercontent.com/72274851/152814876-73362bcc-bde6-411f-ba80-235e911f276f.gif" width="90" height="90">
+> ⚠️ 원본 앱에는 알려진 문제가 있습니다. 결과 라벨이 반대로 표시되고, 코드에 다른 사람의 외부 API 키(RapidAPI)가 들어 있어 실행할 때 그 키로 요청을 보냅니다.
+> 자세한 내용은 [보고서 6장](reports/original_run_report.md#6-웹-앱-실행-결과)을 보세요.
 
-The aim is to contribute to developing a more secure digital environment by offering an advanced approach to phishing site detection. By accurately identifying and mitigating phishing threats, the proposed model will enhance the safety and trustworthiness of online interactions, protecting users from falling victim to phishing attacks.
+### 4. 특징 추출 노트북
 
-In the following sections, we will discuss the related literature, present the methodology, describe the experiments and results, and conclude with the implications and future directions of the research. 
+`URL Feature Extraction.ipynb`는 지금 다시 돌릴 수 없습니다. 웹 트래픽 특징에 쓰는 Alexa 서비스가 2022년에 종료되었고, `whois` import도 주석 처리되어 있습니다.
+그래서 학습에는 저장소에 들어 있는 `DataFiles/5.urldata.csv`를 그대로 사용합니다.
 
-<hr/>
+## 원본에서 바꾼 점
 
-# Approach <img src="https://cdn0.iconfinder.com/data/icons/data-science-2-1/66/119-512.png" width="90" height="80"> 
+- 메인 노트북: 하드코딩된 `E:\` 데이터 경로를 상대 경로로 바꾸고, 시드를 0으로 고정하고, 최신 pandas에서 에러가 나는 `data0.corr()`를 `data0.corr(numeric_only=True)`로 고쳤습니다.
+- README를 한국어로 새로 쓰고, 원본은 `README_original.md`로 옮겼습니다.
+- `reports/` 폴더에 원본 실행 보고서(마크다운과 PDF), 그림, 실행된 노트북을 추가했습니다.
 
-• Datasets containing phishing and legitimate websites is collected from open-source platform PhishTank.
+## 출처
 
-• Write a code to extract the required features from the URL database.
-
-• Analyze and preprocess the dataset by using EDA techniques. 
-
-• Divide the dataset into training and testing sets. 
-
-• Run selected machine learning and deep neural network algorithms on the dataset like Decision Tree , Random Forest, Multilayer Perceptrons, XGBoost, Autoencoder Neural     Networks and Support Vector Machines on the dataset . 
-
-• Write a code for displaying the evaluation result considering accuracy metrics. 
-
-• Compare the obtained results for trained models and specify which is better.
-
-<hr/>
-
-# Procedure <img src="https://th.bing.com/th/id/R.02832177b40b49d50674126476f980c3?rik=aXibwvpQe645bg&riu=http%3a%2f%2fwww.clipartbest.com%2fcliparts%2fjcx%2f6rb%2fjcx6rbngi.png&ehk=xllVkMLnEE%2fEXx%2fnWbpceiVVfvTNGJmODcZ9fEBJVGA%3d&risl=&pid=ImgRaw&r=0" width="120" height="100"> 
-
-## 1️⃣ Pre-install all the required libraries
-        
-       1) Tensoflow
-       2) Numpy
-       3) Pandas
-       4) SciKit-Learn
-## 2️⃣ Understand the dataset
-Datasets containing phishing and legitimate websites is collected from open-source platform PhishTank.
-[click here!](https://devmesh.intel.com/projects/driver-drowsiness-detection-70c5e4)
-
-This service provide a set of phishing URLs in multiple formats like csv, json etc. that gets updated hourly.
-From this dataset, 5000 random phishing URLs are collected to train the machine learning models.
-
-The legitimate URLs are obatined from the open datasets of the University of New Brunswick, [click here!](https://www.unb.ca/cic/datasets/url-2016.html). 
-This dataset has a collection of benign, spam, phishing, malware & defacement URLs. Out of all these types, the benign url dataset is considered for this project.
-From this dataset, 5000 random legitimate URLs are collected to train the ML models.
-## 3️⃣ Feature Extraction
-**The below-mentioned category of features are extracted from the URL data: ​**
-
-1. Addressed Bar-based features​
-
-    • In this category, 9 features are extracted.​
-
-2. Domain-based Features​
-
-    • In this category, 4 features are extracted.​
-
-3. HTML & Javascript-based Features​
-
-    • In this category, 4 features are extracted. ​
-
-So, all together 17 features are extracted from the 10,000 URL dataset and are stored in '5.urldata.csv' file in the Data Files folder​
-<img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/28e4ac24-b01c-4c8c-a318-6c2a9b0ebb56">
-<img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/8e0171b8-7afc-4b0a-a643-55031fe769a2" width="493" height="480"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/80e41fef-9aa9-47ad-b696-956d9f63f126" width="493" height="480">
-## 4️⃣ Build and train the model
-
-Before starting the ML model training, the data is split into 80-20, i.e., 8000 training samples & 2000 testing samples. From the dataset, it is clear that this is a supervised machine-learning task.
-
-This data set comes under a classification problem, as the input URL is classified as phishing (1) or legitimate (0). ​
-
-The supervised machine learning models (classification) considered to train the dataset in this project are:
-
-• Decision Tree
-
-• Random Forest
-
-• Multilayer Perceptrons
-
-• XGBoost
-
-• Autoencoder Neural Network
-
-• Support Vector Machines
-
-<img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/5e0336b8-06e9-4943-b879-445193bd53e0.png" width="470" height="500"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/9b8b83b6-f122-482f-96ce-9c3d8eb1a696.png" width="470" height="500">
-## 5️⃣ Save the model
-       save the model and calculate the training and testing accuracy ,
-    
-<hr/>
-
-# Tesing and Training accuracy     <img src="https://user-images.githubusercontent.com/130077430/230577475-9af43d03-1a50-41c2-99b2-e1a28b69c84e.png" width="90" height="80">
-We did 50 epochs, to get a good accuracy from the XGBoost model i.e. 86.7% for training accuracy and 85.8% for testing accuracy.
-<p align="middle"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/e4a26e24-a536-4d1c-a9a1-0ec9d8e4e67c.png" width="470" height="300"> 
-
-<hr/>
-
-# Result <img src="https://cdn4.iconfinder.com/data/icons/business-startup-36/64/552-512.png" width="90" height="80">
-
-From the obtained results of the above models, XGBoost Classifier has highest model performance of 86.7%. So the model is saved to the file 'XGBoostClassifier.pickle.dat'
-
-<hr/>
-
-# Learnings <img src="https://user-images.githubusercontent.com/130077430/230583675-33ad7480-857b-451f-a64b-3c45f21d390a.png" width="90" height="80">
-
-1) **Building various machine learning models  :**
-
-     _How to build, train and fine-tune Decision Tree, Random Forest, Multilayer Perceptrons, XGBoost, Autoencoder Neural Networks and Support Vector Machines ._
-
-2) **Machine Learning :**
-
-    _How to use machine learning for identifiying the phishing site._
-
-4) **URL'S and http:**
-
-    _I have studied how the URL'S and http of a phishing website are identified ._
-
-6) **How to extract features from dataset :**
-
-    _How to extract the features from  the dataset so that the machine learning could happen in a much better and efficient way._
-
-8) **Different aspects of drowsiness during driving  :**
-
-    _I have studied the different causes and reasons for drowsiness to occur and how to resolve it._
-    
-10) **URL'S and http :**
-
-    _I have studied how the URL'S and http of a phishing website are identified ._
-    
-12) **Team work :**
-
-    _Collaborating and communicating effectively in a team to deliver a project._
-
-14) **Understanding the need for a phishing website detection :**
-
-    _These are just a few examples of the knowledge and skills that i likely gained while building this project. Overall, building a phishing site detection model  is a         challenging and rewarding experience that requires a combination of technical expertise and knowledge ._
-
-<hr/>
-
-# Project Deployment <img src="https://user-images.githubusercontent.com/130077430/230725195-2f024fca-9cae-4e91-85dc-4c12e0e1fcb0.png" width="90" height="80">
-
-We have built an app using Flutter. Flutter helps Build, test, and deploy beautiful mobile, web, desktop, and embedded apps from a single codebase. It is a cross-platform app development framework by Google which goes hand in hand with the model to help ensure the safety of the user. 
-
-
-<img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/d38892c6-cbcf-4120-9e92-e7a6c49f4aa5.png" width="195" height="500"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/22fba62a-8af0-4c1c-be62-fa122c82b688.png" width="195" height="500"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/828d4e40-ac50-4cdc-a385-318309f93427.png" width="195" height="500"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/e7df23e6-d187-4a39-af9e-06f656625248.png" width="195" height="500"><img src="https://github.com/gangeshbaskerr/DriverDrowsinessDetection-OneAPI/assets/130077430/4e694ad9-2268-4fa8-8736-99a1205dbdff.png" width="195" height="500">
-
-<hr/>
-
-
-# One more thing <img src="https://cdn.freebiesupply.com/logos/large/2x/apple1-logo-png-transparent.png" width="60" height="60">
-<p align="middle"><img src="https://th.bing.com/th/id/R.cfabfe3a83a918b326ede9efb1d7ee8b?rik=sxInqysclnUS1A&riu=http%3a%2f%2fmedia.idownloadblog.com%2fwp-content%2fuploads%2f2015%2f08%2fSteve-Jobs-One-More-Thing.jpg&ehk=VbXo3DNGszgubtTtwYXhvwQyxwDKVJ%2bW7%2b0%2bproDQ%2fM%3d&risl=&pid=ImgRaw&r=0" width="800" height="300">
-
-1) **Browser Extension :**
-    This project can be taken further by creating a browser extensions by developing a GUI. 
-
-2) The machine learning models shown here can be easily served as REST API endpoints which can further be used with add-ons to detect phishing websites in real-time.
-
-3) As this is a software solution this can be easily intergreted into various platfroms with minimum issues and effort, futhermore as we encounter new links we can forvever improve on the accuracy by getting real time feedback from users.
-
-<hr/>
-
-# Conclusion <img src="https://user-images.githubusercontent.com/130077430/230730394-3dfbc977-435b-4a6f-bfa3-fc193606f0e0.png" width="90" height="80">
-Through this project there will be 40-50% decrease in number of phishing attacks occuring. If this project is used efficiently it may also lead to huge decrease in percentage of phishing attacks .
-
-
-<hr/>
+- 원본 저장소: [gangeshbaskerr/Phishing-Website-Detection](https://github.com/gangeshbaskerr/Phishing-Website-Detection) (2024년 3월)
+- 노트북 안의 데이터 경로 이름으로 보아, 학습 및 특징 추출 코드는 공개 프로젝트
+  [shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques](https://github.com/shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques) (2020년)를 바탕으로 한 것으로 보입니다.
+- 데이터: [UNB ISCX-URL-2016](https://www.unb.ca/cic/datasets/url-2016.html) (정상 URL), [PhishTank](https://www.phishtank.com/) (피싱 URL)
