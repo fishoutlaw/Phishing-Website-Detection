@@ -1,0 +1,7 @@
+pandas==3.1.1
+numpy==2.5.5
+scikit-learn==1.9.1
+xgboost==3.4.1
+matplotlib==3.11.2
+beautifulsoup4==4.15.0   # only so the original URLFeatureExtraction.py can be imported
+requests==2.34.2         # same reason (no network calls are made)

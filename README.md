@@ -148,3 +148,20 @@ streamlit run app.py
 - 노트북 안의 데이터 경로 이름으로 보아, 학습 및 특징 추출 코드는 공개 프로젝트
   [shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques](https://github.com/shreyagopal/Phishing-Website-Detection-by-Machine-Learning-Techniques) (2020년)를 바탕으로 한 것으로 보입니다.
 - 데이터: [UNB ISCX-URL-2016](https://www.unb.ca/cic/datasets/url-2016.html) (정상 URL), [PhishTank](https://www.phishtank.com/) (피싱 URL)
+
+## 확장안 2: 공격 대응 피싱 URL 탐지
+
+원본은 고정된 테스트셋의 정확도만 보고하지만, 실제 피싱범은 탐지기를 통과할 때까지 URL을 고칩니다.
+그래서 원본 모델을 회피 공격으로 시험하고, 공격에 더 강한 탐지기를 만들었습니다.
+
+- **원본의 허점:** 공격자가 공짜로 바꿀 수 있는 특징만 바꿔도 XGBoost의 피싱 탐지율이 80%에서 1개 변경 시 30%, 3개 변경 시 0.3%로 떨어집니다.
+  데이터의 정상 URL이 모두 54자 이상이라, 모델이 "긴 URL = 정상"으로 학습했기 때문입니다.
+- **개선:** 호스트 중심의 숫자형 URL 특징 23개와 경로 불변 증강으로, 정확도와 공격 내성을 함께 높였습니다.
+
+| 탐지기 | 정확도 | F1 | 재현율 | 공격 시 탐지율 |
+|---|---|---|---|---|
+| 원본 URL 특징 | 78.1% | 0.767 | 67.7% | 20.1% |
+| **개선 (확장안 2)** | **89.8%** | **0.910** | **97.7%** | **46.4%** |
+
+같은 URL, 같은 XGBoost 설정, 같은 URL 수정 공격으로 비교했고, 호스트 단위로 나눈 5개 분할의 평균입니다.
+코드와 실행 방법, 자세한 결과는 [extensions/adversarial/README.md](extensions/adversarial/README.md)에 있습니다.
