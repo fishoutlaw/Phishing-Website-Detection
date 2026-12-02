@@ -1,0 +1,52 @@
+{
+  "seed": 0,
+  "split_seed": 12,
+  "budget": 5,
+  "clean": [
+    {
+      "model": "XGBoost",
+      "accuracy": 0.859,
+      "precision": 0.9179,
+      "recall (detection rate)": 0.7961,
+      "f1": 0.8527,
+      "roc_auc": 0.9199
+    },
+    {
+      "model": "Random Forest",
+      "accuracy": 0.818,
+      "precision": 0.9825,
+      "recall (detection rate)": 0.6566,
+      "f1": 0.7871,
+      "roc_auc": 0.8902
+    }
+  ],
+  "analysis": {
+    "legit_train_urls_with_URL_Length_1 (len>=54)": 1.0,
+    "phish_train_urls_with_URL_Length_1 (len>=54)": 0.5484276729559748,
+    "clean_phish_test_vectors_identical_to_a_legit_train_vector": 0.3248780487804878,
+    "evaded_phish_vectors_identical_to_a_legit_train_vector": 0.841642228739003
+  },
+  "feature_usage_xgboost": {
+    "URL only (Tier 1)": {
+      "URL_Length": 468,
+      "Prefix/Suffix": 189,
+      "URL_Depth": 425,
+      "Have_At": 33,
+      "Redirection": 17,
+      "Have_IP": 10,
+      "TinyURL": 32
+    },
+    "URL + HTML (Tier 1+2)": {
+      "URL_Length": 470,
+      "iFrame": 13,
+      "Prefix/Suffix": 190,
+      "URL_Depth": 337,
+      "Web_Forwards": 103,
+      "Have_At": 33,
+      "Redirection": 4,
+      "Have_IP": 10,
+      "TinyURL": 25,
+      "Mouse_Over": 4
+    }
+  }
+}
