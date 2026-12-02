@@ -149,7 +149,7 @@ tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
       <span class="label">공격</span>
       <div class="seg" id="attack" role="group" aria-label="공격 전후">
         <button type="button" data-m="clean">공격 없음</button>
-        <button type="button" data-m="attack">공격 후 (URL 최대 3번 수정)</button>
+        <button type="button" data-m="attack" id="atk-btn">공격 후</button>
       </div>
       <span class="hint" id="atk-hint"></span>
     </div>
@@ -220,7 +220,7 @@ tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
         <tbody id="tbody"></tbody>
       </table>
     </div>
-    <p class="note">행을 누르면 그 모델로 바뀌어요. "URL only"는 DNS·WHOIS·페이지 접속 없이 URL 문자열만 보는 경량 모델이에요. 두 그룹은 테스트 데이터가 달라서 그룹끼리 수치를 직접 비교하면 안 돼요. "공격 후"는 피싱 URL을 최대 3번 고친 뒤 기준 0.5에서 잰 값이에요.</p>
+    <p class="note">행을 누르면 그 모델로 바뀌어요. "URL only"는 DNS·WHOIS·페이지 접속 없이 URL 문자열만 보는 경량 모델이에요. 두 그룹은 테스트 데이터와 공격 방식이 달라서 그룹끼리 수치를 직접 비교하면 안 돼요. "공격 후"는 기준 0.5에서 잰 값이에요. 확장안 1 모델은 피싱 사이트의 URL·HTML 특징 값을 최대 3개 바꾸는 공격, 확장안 2 탐지기는 피싱 URL의 경로·쿼리를 최대 3번 고치는 공격이에요.</p>
   </section>
 </div>
 
@@ -288,17 +288,23 @@ const DATA = /*__DATA__*/null;
           `공격자는 피싱 URL의 호스트는 그대로 두고 경로와 쿼리만 최대 ${I.attack_budget}번 고쳐서 P(피싱)을 최대한 낮춰요. 정상 URL은 그대로예요.`,
           `공격은 점수가 0.5 아래로 내려가도 멈추지 않고 ${I.attack_budget}번을 다 써요. 그래야 기준을 낮췄을 때의 방어 효과가 부풀려지지 않아요. 기준 0.5에서는 확장안 2의 공격과 결과가 같아요.`,
           `확장안 2 보고서의 수치는 분할 5개의 평균이라 여기 값과 조금 달라요.`
-        ]
+        ],
+        atk: `공격 후 (URL 최대 ${I.attack_budget}번 수정)`
       };
     }
+    const A = I.attack;
     return {
       sub: `확장안 1 모델: 테스트 URL ${fmt(I.test_rows)}개 (정상 ${fmt(I.test_legit)} · 피싱 ${fmt(I.test_phish)})로 계산했어요. 차단 기준을 움직이면 피싱을 얼마나 막고 정상 사이트를 얼마나 잘못 막는지가 바로 바뀌어요.`,
-      title: '데이터 한계',
+      title: A ? '데이터 한계와 공격' : '데이터 한계',
       facts: [
         `전체 ${fmt(I.rows)}행 중 서로 다른 특징 조합은 ${fmt(I.distinct_rows)}개뿐이에요.`,
         `특징이 완전히 같은데 정상·피싱 라벨이 섞인 조합이 ${fmt(I.mixed_vectors)}개(${fmt(I.mixed_rows)}행)라, 어떤 모델도 정확도 ${pct(I.accuracy_ceiling)}를 넘기 어려워요.`,
         `테스트 행의 ${pct(I.test_overlap_with_train)}는 학습 데이터에 똑같은 특징 행이 있어서, 처음 보는 피싱에 대한 성능은 이보다 낮을 수 있어요.`
-      ]
+      ].concat(A ? [
+        `공격 후: 확장안 2의 1단계 위협 모델대로, 공격자가 직접 정할 수 있는 URL 문자열·페이지 HTML 특징 ${A.features}개 중 최대 ${A.budget}개의 값을 바꿔 P(피싱)을 최대한 낮춰요. 도메인 평판 특징 4개(DNS, 트래픽, 도메인 나이·만료)는 바꾸지 않아요.`,
+        `특징 값을 직접 바꾸는 공격이라, 실제 URL을 고치는 확장안 2 탐지기의 공격보다 공격자에게 유리한 조건이에요.`
+      ] : []),
+      atk: A ? `공격 후 (특징 값 최대 ${A.budget}개 변경)` : '공격 후'
     };
   }
 
@@ -434,8 +440,9 @@ const DATA = /*__DATA__*/null;
     document.querySelectorAll('#tbody tr[data-i]').forEach(tr => tr.setAttribute('aria-selected', +tr.dataset.i === cur));
     document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === preset));
     document.querySelectorAll('#attack button').forEach(b => { b.disabled = !m.attacked && b.dataset.m === 'attack'; b.setAttribute('aria-pressed', b.dataset.m === (attacked(m) ? 'attack' : 'clean')); });
-    $('atk-hint').textContent = m.attacked ? '' : '확장안 2 탐지기에서 볼 수 있어요';
     const T = setText(m.set);
+    $('atk-btn').textContent = T.atk;
+    $('atk-hint').textContent = m.attacked ? '' : '확장안 2 코드(extensions/adversarial)가 있어야 볼 수 있어요';
     $('sub').textContent = T.sub;
     $('facts-title').textContent = T.title;
     $('facts').innerHTML = T.facts.map(s => `<li>${s}</li>`).join('');

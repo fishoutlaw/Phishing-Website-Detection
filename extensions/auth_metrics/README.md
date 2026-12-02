@@ -40,9 +40,9 @@ python extensions/auth_metrics/auth_metrics.py   # 2단계: 인증 지표 + 대�
 |---|---|
 | `reproduction_by_seed.csv`, `reproduction_summary.csv` | 시드별 결과, 모델별 평균±표준편차와 원본 노트북 정확도 비교 |
 | `roc_curves.png` | 모델 5개 ROC 곡선 (시드 0) |
-| `metrics.csv` | 모델별 인증 지표와 빠른 설정 임계값 |
-| `scores_test.csv` | 테스트 URL 2,000개의 모델별 피싱 점수 |
-| `far_frr_curves.png` | 기준에 따른 FAR·FRR 곡선과 EER 점 |
+| `metrics.csv` | 모델별 인증 지표, 빠른 설정 임계값, 공격 후 FAR·EER |
+| `scores_test.csv` | 테스트 URL 2,000개의 모델별 피싱 점수 (공격 전, 피싱은 공격 후도) |
+| `far_frr_curves.png` | 기준에 따른 FAR·FRR 곡선과 EER 점, 공격 후 FAR (점선) |
 | `dashboard.html` | 차단 기준 조절 대시보드 |
 | `ext2_scores.csv`, `ext2_info.json` | 확장안 2 탐지기의 URL별 점수 (공격 전/후)와 분할 정보 |
 | `ext2_metrics.csv` | 확장안 2 탐지기의 인증 지표, 공격 후 FAR·EER |
@@ -53,5 +53,6 @@ python extensions/auth_metrics/auth_metrics.py   # 2단계: 인증 지표 + 대�
 - 오토인코더는 노트북이 분류가 아니라 복원 정확도를 내기 때문에 뺐습니다.
 - SVM은 확률을 내지 않아서 결정 함수 값에 로지스틱 함수를 씌워 0~1 점수로 바꿨습니다. 순서가 그대로라 FAR·FRR·EER은 달라지지 않고, 0.5가 원래 SVM의 판정 기준과 같습니다.
 - "XGBoost (URL only)"는 URL 문자열에서 바로 계산되는 특징 8개만 쓰는 경량 모델입니다.
-- 확장안 2의 공격은 점수가 0.5 아래로 내려가면 멈춰서, 그대로 쓰면 기준을 조금만 낮춰도 공격이 막히는 것처럼 보입니다. `ext2_scores.py`는 같은 공격을 수정 3번을 다 쓸 때까지 계속해서 점수를 최대한 낮춥니다. 기준 0.5에서는 두 공격의 결과가 같습니다.
+- "공격 후" 점수: 확장안 1 모델은 `auth_metrics.py`가 확장안 2의 위협 모델(`extensions/adversarial/threat_model.py`)로 URL·HTML 특징 값을 최대 3개 바꾸고, 확장안 2 탐지기는 `ext2_scores.py`가 확장안 2의 URL 수정 공격을 최대 3번 적용합니다. 확장안 2 폴더가 없으면 공격 없이 진행합니다.
+- 확장안 2의 공격은 점수가 0.5 아래로 내려가면 멈춰서, 그대로 쓰면 기준을 조금만 낮춰도 공격이 막히는 것처럼 보입니다. 여기서는 같은 공격을 3번을 다 쓸 때까지 계속해서 점수를 최대한 낮춥니다. 기준 0.5에서는 두 방식의 결과가 같습니다.
 - F1은 피싱을 양성으로 본 값(`f1_phish`)과 인증 관점처럼 정상(허용)을 양성으로 본 값(`f1_legit`)을 모두 `metrics.csv`에 저장합니다.

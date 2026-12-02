@@ -23,6 +23,10 @@ Outputs in extensions/auth_metrics/results/:
   scores_test.csv      phishing score of every test URL, per model
   far_frr_curves.png   FAR / FRR vs threshold with the EER point
   dashboard.html       threshold dashboard (open in any browser, no server)
+If extensions/adversarial/ (extension 2) is present, its threat model is used
+to attack every model: up to 3 URL-string / page-HTML feature values of each
+phishing test sample are changed to lower P(phishing) (FAR_attacked,
+EER_attacked in metrics.csv, a dashed line in far_frr_curves.png).
 If results/ext2_scores.csv exists (made by ext2_scores.py), extension 2's
 detectors are added to the dashboard with a before / after attack toggle, and
   ext2_metrics.csv           their metrics, before and after the attack
@@ -30,6 +34,7 @@ detectors are added to the dashboard with a before / after attack toggle, and
 """
 import argparse
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -43,6 +48,50 @@ from common import (DEFAULT_DATA, URL_ONLY, fit_quietly, load_split,
                     notebook_models, phishing_score, url_only_model)
 
 HERE = Path(__file__).resolve().parent
+ADV = HERE.parent / 'adversarial'      # extension 2, for its threat model
+ATTACK_BUDGET = 3
+
+
+def load_threat_model():
+    """Extension 2's threat model (which features a phisher can change), if present."""
+    sys.path.insert(0, str(ADV))
+    try:
+        import threat_model
+    except ImportError:
+        return None
+    return threat_model
+
+
+def feature_attack(model, X_phish, attackable, values, budget=ATTACK_BUDGET):
+    """Extension 2's greedy black-box attack on feature values, spending the whole budget.
+
+    Each step tries every allowed (feature, value) change and keeps the one that
+    lowers P(phishing) the most; each feature changes at most once. Extension 2's
+    version stops as soon as P(phishing) < 0.5; this one keeps going so that a
+    lower threshold is not mistaken for a defence. At t = 0.5 both catch the
+    same samples. Returns the phishing scores after the attack.
+    """
+    cols = list(X_phish.columns)
+    X = X_phish.to_numpy(dtype=float).copy()
+    cand = [(cols.index(f), v) for f in attackable if f in cols for v in values[f]]
+
+    def score(A):
+        return phishing_score(model, pd.DataFrame(A, columns=cols))
+
+    proba = score(X)
+    used = np.zeros(X.shape, dtype=bool)
+    for _ in range(budget):
+        best_p, best_c = proba.copy(), np.full(len(X), -1)
+        for ci, (j, v) in enumerate(cand):
+            Xc = X.copy()
+            Xc[:, j] = v
+            p = score(Xc)
+            ok = (~used[:, j]) & (X[:, j] != v) & (p < best_p - 1e-9)
+            best_p[ok], best_c[ok] = p[ok], ci
+        for i in np.where(best_c >= 0)[0]:
+            j, v = cand[best_c[i]]
+            X[i, j], used[i, j], proba[i] = v, True, best_p[i]
+    return proba
 
 
 def auth_eer(y_true_legit, legit_score):
@@ -104,7 +153,7 @@ def metric_row(y_phish, pred, score):
     return row
 
 
-def evaluate(name, model, Xtr, Xte, ytr, yte, feats):
+def evaluate(name, model, Xtr, Xte, ytr, yte, feats, tm=None):
     fit_quietly(model, Xtr[feats], ytr)
     t0 = time.perf_counter()
     pred = model.predict(Xte[feats])
@@ -112,7 +161,15 @@ def evaluate(name, model, Xtr, Xte, ytr, yte, feats):
     score = phishing_score(model, Xte[feats])
     row = {'model': name, 'features': len(feats), **metric_row(yte, pred, score),
            'inference_us_per_url': us_per_url}
-    return row, score
+    attacked = None
+    if tm is not None:
+        attackable = tm.SCENARIOS['URL + HTML (Tier 1+2)']
+        attacked = score.copy()
+        attacked[yte == 1] = feature_attack(model, Xte[feats][yte == 1], attackable,
+                                            tm.FEATURE_VALUES)
+        att = metric_row(yte, (attacked >= 0.5).astype(int), attacked)
+        row['FAR_attacked'], row['EER_attacked'] = att['FAR'], att['EER']
+    return row, score, attacked
 
 
 def load_ext2(*dirs):
@@ -148,7 +205,7 @@ def load_ext2(*dirs):
             'metrics': pd.DataFrame(rows).set_index('model')}
 
 
-def plot_curves(scores, yte, metrics, out_png):
+def plot_curves(scores, yte, metrics, out_png, attacked=None):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -156,7 +213,7 @@ def plot_curves(scores, yte, metrics, out_png):
     names = list(scores)
     cols = 3
     rows = int(np.ceil(len(names) / cols))
-    fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 3.5 * rows), sharey=True)
+    fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 3.6 * rows + 0.5), sharey=True)
     axes = np.atleast_1d(axes).ravel()
     ts = np.linspace(0, 1, 501)
     for ax, name in zip(axes, names):
@@ -164,21 +221,26 @@ def plot_curves(scores, yte, metrics, out_png):
         far = np.array([np.mean(s[yte == 1] < t) for t in ts])    # phishing allowed
         frr = np.array([np.mean(s[yte == 0] >= t) for t in ts])   # legit blocked
         ax.plot(ts, far, color='#f47230', lw=2, label='FAR (phishing allowed)')
+        if attacked:
+            a = attacked[name]
+            far_a = np.array([np.mean(a[yte == 1] < t) for t in ts])
+            ax.plot(ts, far_a, color='#f47230', lw=1.6, ls='--', label='FAR after attack')
         ax.plot(ts, frr, color='#257de0', lw=2, label='FRR (legit blocked)')
         eer = metrics.loc[name, 'EER']
         t_eer = metrics.loc[name, 'eer_threshold']
-        ax.scatter([t_eer], [eer], color='#15202b', zorder=5, s=36, label=f'EER = {eer:.1%}')
-        ax.set_title(name, fontsize=11)
+        ax.scatter([t_eer], [eer], color='#15202b', zorder=5, s=36, label='EER')
+        ax.set_title(f'{name} (EER {eer:.1%})', fontsize=11)
         ax.set_xlabel('Block threshold t (block if score >= t)')
         ax.set_xlim(0, 1)
         ax.grid(alpha=0.25)
-        ax.legend(fontsize=8, loc='upper center')
     for ax in axes[len(names):]:
         ax.axis('off')
     for ax in axes[::cols]:
         ax.set_ylabel('Error rate')
+    fig.legend(*axes[0].get_legend_handles_labels(), loc='lower center', ncol=4, fontsize=9,
+               frameon=False)
     fig.suptitle('FAR / FRR vs threshold, test set', fontsize=12)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(out_png, dpi=150)
     plt.close(fig)
 
@@ -239,11 +301,17 @@ def model_entry(name, row, set_key, score):
     }
 
 
-def dashboard_body(metrics, scores, yte, info, ext2=None):
+def dashboard_body(metrics, scores, yte, info, ext2=None, attacked=None):
     template = (HERE / 'dashboard_template.html').read_text(encoding='utf-8')
     sets = {'main': {'title': '확장안 1 · 원본 특징 데이터',
                      'labels': yte.astype(int).tolist(), 'info': info}}
     models = [model_entry(n, metrics.loc[n], 'main', scores[n]) for n in scores]
+    if attacked:
+        for e in models:
+            n = e['name']
+            e['attacked'] = [round(float(v), 5) for v in attacked[n]]
+            e['eer_attack'] = r6(metrics.loc[n, 'EER_attacked'])
+            e['far_attack'] = r6(metrics.loc[n, 'FAR_attacked'])
     if ext2 is not None:
         sets['ext2'] = {'title': '확장안 2 · URL 문자열 데이터',
                         'labels': ext2['y'].astype(int).tolist(), 'info': ext2['info']}
@@ -303,33 +371,45 @@ def main():
     info = data_facts(args.data, Xtr, Xte, yte)
     info['seed'] = args.seed
 
+    tm = load_threat_model()
+    if tm is not None:
+        info['attack'] = {'budget': ATTACK_BUDGET,
+                          'features': len(tm.SCENARIOS['URL + HTML (Tier 1+2)'])}
     feats = list(Xtr.columns)
-    rows, scores = [], {}
-    for name, model in notebook_models().items():
-        row, s = evaluate(name, model, Xtr, Xte, ytr, yte, feats)
+    rows, scores, attacked = [], {}, {}
+    todo = [(n, m, feats) for n, m in notebook_models().items()]
+    todo.append(('XGBoost (URL only)', url_only_model(), URL_ONLY))
+    for name, model, fs in todo:
+        row, s, a = evaluate(name, model, Xtr, Xte, ytr, yte, fs, tm)
         rows.append(row)
         scores[name] = s
-    row, s = evaluate('XGBoost (URL only)', url_only_model(), Xtr, Xte, ytr, yte, URL_ONLY)
-    rows.append(row)
-    scores['XGBoost (URL only)'] = s
+        if a is not None:
+            attacked[name] = a
 
     metrics = pd.DataFrame(rows).set_index('model')
     metrics.to_csv(out / 'metrics.csv', float_format='%.4f')
-    pd.DataFrame({'label_phishing': yte, **scores}).to_csv(
-        out / 'scores_test.csv', index=False, float_format='%.5f')
-    plot_curves(scores, yte, metrics, out / 'far_frr_curves.png')
+    cols = {'label_phishing': yte, **scores}
+    for n, a in attacked.items():
+        cols[n + ' (attacked)'] = np.where(yte == 1, a, np.nan)
+    pd.DataFrame(cols).to_csv(out / 'scores_test.csv', index=False, float_format='%.5f')
+    plot_curves(scores, yte, metrics, out / 'far_frr_curves.png', attacked)
     ext2 = load_ext2(out, HERE / 'results')
     if ext2 is not None:
         ext2['metrics'].to_csv(out / 'ext2_metrics.csv', float_format='%.4f')
         plot_attack_curves(ext2, out / 'ext2_far_frr_curves.png')
-    write_dashboard(dashboard_body(metrics, scores, yte, info, ext2), out / 'dashboard.html')
+    write_dashboard(dashboard_body(metrics, scores, yte, info, ext2, attacked),
+                    out / 'dashboard.html')
 
     pd.set_option('display.width', 200)
     pct = ['accuracy', 'f1_phish', 'f1_legit', 'FAR', 'FRR', 'EER']
     show = metrics[pct].mul(100).round(1)
     show['AUC'] = metrics['AUC'].round(3)
     show['us/URL'] = metrics['inference_us_per_url'].round(1)
-    print('Authentication metrics at the default threshold 0.5 (percent):')
+    if attacked:
+        show['FAR_attacked'] = metrics['FAR_attacked'].mul(100).round(1)
+        show['EER_attacked'] = metrics['EER_attacked'].mul(100).round(1)
+    print('Authentication metrics at the default threshold 0.5 (percent; attacked = '
+          f'up to {ATTACK_BUDGET} URL/HTML feature values changed):')
     print(show.to_string())
     print('\nOperating points:')
     op = metrics[['eer_threshold', 'eer_far', 'eer_frr', 'far5_threshold', 'far5_frr',
