@@ -24,7 +24,7 @@ URL과 웹페이지에서 뽑은 16가지 특징으로 피싱 사이트를 가�
 | 📕 [원본 실행 보고서 (PDF)](reports/original_run_report.pdf) | 같은 내용의 PDF (10쪽). 내려받거나 인쇄용 |
 | 📓 [실행된 노트북](reports/original_run_executed.ipynb) | 재현 실행의 노트북 출력 전체 |
 | 📄 [확장안 1 보고서](reports/extension_report.md) | FAR·FRR·EER 평가 결과, 운영점 비교, 대시보드 설명 |
-| 📊 [차단 기준 대시보드](extensions/auth_metrics/results/dashboard.html) | 슬라이더로 차단 기준을 바꾸는 HTML 파일. 내려받아 브라우저로 열기 |
+| 📊 [차단 기준 대시보드 (온라인)](https://fishoutlaw.github.io/Phishing-Website-Detection/) | 슬라이더로 차단 기준을 바꾸는 대시보드. 브라우저에서 바로 열림 ([HTML 파일](extensions/auth_metrics/results/dashboard.html)) |
 | 🧪 [확장안 1 코드 설명](extensions/auth_metrics/README.md) | 확장안 1 실행 방법과 파일 설명 |
 | 🛡️ [확장안 2 설명](extensions/adversarial/README.md) | 회피 공격 실험과 개선 탐지기의 코드, 실행 방법, 결과 |
 | 🖼️ [결과 그림 모음](reports/images/) | 원본 재현 그래프·화면과 대시보드 화면 |
@@ -62,6 +62,7 @@ URL과 웹페이지에서 뽑은 16가지 특징으로 피싱 사이트를 가�
 │   ├── auth_metrics/                 확장안 1: 인증 지표 평가와 차단 기준 대시보드 (results/에 dashboard.html)
 │   └── adversarial/                  확장안 2: 회피 공격 실험과 공격 대응 탐지기
 ├── reports/                          우리 팀 보고서 (마크다운, PDF), 그림, 실행된 노트북
+├── index.html                        GitHub Pages 첫 화면 (대시보드로 이동)
 └── README_original.md                원본 영어 README
 ```
 
@@ -151,7 +152,7 @@ python extensions/auth_metrics/auth_metrics.py   # FAR·FRR·EER 계산 + 대시
 
 `ext2_scores.py`를 돌리려면 `pip install -r extensions/adversarial/requirements.txt`도 필요합니다.
 
-결과는 `extensions/auth_metrics/results/`에 저장됩니다. `extensions/auth_metrics/results/dashboard.html`을 브라우저로 열면 인터넷 없이도 대시보드가 동작합니다.
+결과는 `extensions/auth_metrics/results/`에 저장됩니다. `extensions/auth_metrics/results/dashboard.html`을 브라우저로 열면 인터넷 없이도 대시보드가 동작합니다. 같은 대시보드를 [GitHub Pages](https://fishoutlaw.github.io/Phishing-Website-Detection/)에서도 볼 수 있습니다.
 자세한 내용은 [extensions/auth_metrics/README.md](extensions/auth_metrics/README.md)를 보세요.
 
 <p align="center"><img src="reports/images/extension_dashboard_security.png" width="640" alt="차단 기준 대시보드 화면"></p>
