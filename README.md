@@ -1,5 +1,7 @@
 # 피싱 웹사이트 탐지 (Phishing Website Detection)
 
+**📊 대시보드 바로 열기:** https://fishoutlaw.github.io/Phishing-Website-Detection/extensions/auth_metrics/results/dashboard.html
+
 URL과 웹페이지에서 뽑은 16가지 특징으로 피싱 사이트를 가려내는 머신러닝 프로젝트입니다.
 결정 트리, 랜덤 포레스트, MLP, XGBoost, 오토인코더, SVM 여섯 가지 모델을 학습하고 정확도를 비교합니다.
 우리 팀은 여기에 두 가지 확장을 더했습니다. 사용자 인증 평가 지표(FAR, FRR, EER)로 모델을 다시 평가하고 차단 기준을 조절하는 대시보드(확장안 1)와, 회피 공격에 강한 탐지기(확장안 2)입니다.
@@ -24,7 +26,7 @@ URL과 웹페이지에서 뽑은 16가지 특징으로 피싱 사이트를 가�
 | 📕 [원본 실행 보고서 (PDF)](reports/original_run_report.pdf) | 같은 내용의 PDF (10쪽). 내려받거나 인쇄용 |
 | 📓 [실행된 노트북](reports/original_run_executed.ipynb) | 재현 실행의 노트북 출력 전체 |
 | 📄 [확장안 1 보고서](reports/extension_report.md) | FAR·FRR·EER 평가 결과, 운영점 비교, 대시보드 설명 |
-| 📊 [차단 기준 대시보드 (온라인)](https://fishoutlaw.github.io/Phishing-Website-Detection/) | 슬라이더로 차단 기준을 바꾸는 대시보드. 브라우저에서 바로 열림 ([HTML 파일](extensions/auth_metrics/results/dashboard.html)) |
+| 📊 [차단 기준 대시보드 (온라인)](https://fishoutlaw.github.io/Phishing-Website-Detection/extensions/auth_metrics/results/dashboard.html) | 슬라이더로 차단 기준을 바꾸는 대시보드. 브라우저에서 바로 열림 ([HTML 파일](extensions/auth_metrics/results/dashboard.html)) |
 | 🧪 [확장안 1 코드 설명](extensions/auth_metrics/README.md) | 확장안 1 실행 방법과 파일 설명 |
 | 🛡️ [확장안 2 설명](extensions/adversarial/README.md) | 회피 공격 실험과 개선 탐지기의 코드, 실행 방법, 결과 |
 | 🖼️ [결과 그림 모음](reports/images/) | 원본 재현 그래프·화면과 대시보드 화면 |
