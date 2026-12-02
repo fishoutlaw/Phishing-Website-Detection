@@ -66,6 +66,11 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 }
 .seg button[aria-pressed="true"], .preset[aria-pressed="true"] { background: var(--ctrl); color: var(--ctrl-ink); border-color: var(--ctrl); }
 .seg button:hover, .preset:hover { border-color: var(--ink-3); }
+.seg button:disabled { opacity: 0.45; cursor: not-allowed; border-color: var(--line); }
+.mgroups { display: grid; gap: 10px; min-width: 0; flex: 1 1 320px; }
+.mg { display: grid; gap: 4px; }
+.gl { font-size: 12px; color: var(--ink-2); }
+.hint { font-size: 12px; color: var(--ink-2); }
 button:focus-visible, input:focus-visible, tr:focus-visible { outline: 2px solid var(--legit); outline-offset: 2px; }
 .slider-box { display: grid; gap: 6px; }
 .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
@@ -117,6 +122,9 @@ table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; }
 th { font-weight: 500; color: var(--ink-2); font-size: 12px; }
+tbody tr.grp { cursor: default; }
+tbody tr.grp:hover { background: none; }
+tbody tr.grp td { text-align: left; font-size: 12px; color: var(--ink-2); font-weight: 600; padding-top: 14px; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--grid); }
 tbody tr[aria-selected="true"] td:first-child { font-weight: 600; }
@@ -135,7 +143,15 @@ tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
   <section class="panel controls" aria-label="조절">
     <div class="row">
       <span class="label">모델</span>
-      <div class="seg" id="models" role="group" aria-label="모델 선택"></div>
+      <div class="mgroups" id="models" role="group" aria-label="모델 선택"></div>
+    </div>
+    <div class="row">
+      <span class="label">공격</span>
+      <div class="seg" id="attack" role="group" aria-label="공격 전후">
+        <button type="button" data-m="clean">공격 없음</button>
+        <button type="button" data-m="attack">공격 후 (URL 최대 3번 수정)</button>
+      </div>
+      <span class="hint" id="atk-hint"></span>
     </div>
     <div class="row">
       <span class="label">빠른 설정</span>
@@ -177,7 +193,7 @@ tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
     <div class="panel">
       <div class="chart-head">
         <h2>점수 분포와 차단 구역</h2>
-        <div class="legend"><span><i class="sw legit"></i>정상 사이트 (위)</span><span><i class="sw phish"></i>피싱 사이트 (아래)</span></div>
+        <div class="legend"><span><i class="sw legit"></i>정상 사이트 (위)</span><span><i class="sw phish"></i><span id="hist-phish">피싱 사이트 (아래)</span></span></div>
       </div>
       <div class="chart" id="hist"></div>
       <p class="note">음영 구역(t 오른쪽)에 들어온 사이트가 차단돼요. 피싱이 왼쪽에 남으면 FA, 정상이 오른쪽에 들어가면 FR이에요.</p>
@@ -191,82 +207,118 @@ tbody tr[aria-selected="true"] td:first-child::before { content: "▸ "; }
       <p class="note">정상 사이트를 정당한 사용자, 피싱 사이트를 공격자로 본 인증 관점이에요.</p>
     </div>
     <div class="panel">
-      <h2>모델 비교 (기본값 0.5 기준)</h2>
-      <div class="tbl-wrap">
-        <table>
-          <thead><tr><th>모델</th><th>특징 수</th><th>EER</th><th>AUC</th><th>정확도</th><th>F1</th><th>FAR</th><th>FRR</th><th>예측 µs/URL</th></tr></thead>
-          <tbody id="tbody"></tbody>
-        </table>
-      </div>
-      <p class="note">행을 누르면 그 모델로 바뀌어요. "URL only"는 DNS·WHOIS·페이지 접속 없이 URL 문자열만 보는 경량 모델이에요.</p>
+      <h2 id="facts-title">데이터 한계</h2>
+      <ul class="facts" id="facts"></ul>
     </div>
   </section>
 
   <section class="panel">
-    <h2>데이터 한계</h2>
-    <ul class="facts" id="facts"></ul>
+    <h2>모델 비교 (기본값 0.5 기준)</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>모델</th><th>특징 수</th><th>EER</th><th>AUC</th><th>정확도</th><th>F1</th><th>FAR</th><th>FRR</th><th>공격 후 FAR</th><th>공격 후 EER</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <p class="note">행을 누르면 그 모델로 바뀌어요. "URL only"는 DNS·WHOIS·페이지 접속 없이 URL 문자열만 보는 경량 모델이에요. 두 그룹은 테스트 데이터가 달라서 그룹끼리 수치를 직접 비교하면 안 돼요. "공격 후"는 피싱 URL을 최대 3번 고친 뒤 기준 0.5에서 잰 값이에요.</p>
   </section>
 </div>
 
 <script>
 const DATA = /*__DATA__*/null;
 (function () {
-  const y = DATA.labels, N = y.length;
-  const nP = y.reduce((a, v) => a + v, 0), nL = N - nP;
-  const M = DATA.models;
+  // Each model belongs to a test set (its own labels). Models from extension 2 also carry
+  // "attacked" scores: phishing URLs rewritten by the attacker, legitimate URLs unchanged.
+  const SETS = DATA.sets, M = DATA.models;
   const pct = v => (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + '%';
   const fmt = n => n.toLocaleString('ko-KR');
 
-  M.forEach(m => {
+  function build(scores, y) {
     const p = [], l = [];
-    m.scores.forEach((s, i) => (y[i] === 1 ? p : l).push(s));
+    scores.forEach((s, i) => (y[i] === 1 ? p : l).push(s));
     p.sort((a, b) => a - b); l.sort((a, b) => a - b);
-    m._p = p; m._l = l;
-    const u = Array.from(new Set(m.scores)).sort((a, b) => a - b);
-    u.push(1.00001);
-    m._cand = u;
+    const cand = Array.from(new Set(scores)).sort((a, b) => a - b);
+    cand.push(1.00001);
+    return { scores, p, l, cand };
+  }
+  M.forEach(m => {
+    const y = SETS[m.set].labels;
+    m._y = y;
+    m._st = { clean: build(m.scores, y) };
+    if (m.attacked) m._st.attack = build(m.attacked, y);
   });
+
+  let cur = Math.max(0, M.findIndex(m => m.name === 'XGBoost')), t = 0.5, preset = 'default', mode = 'clean';
+  const st = m => m._st[mode] || m._st.clean;
+  const attacked = m => mode === 'attack' && !!m.attacked;
+  const eerOf = m => attacked(m) ? m.eer_attack : m.eer;
+
   function below(arr, x) { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] < x) lo = mid + 1; else hi = mid; } return lo; }
   function rates(m, t) {
-    const fa = below(m._p, t), tr = nP - fa, ta = below(m._l, t), fr = nL - ta;
+    const s = st(m), nP = s.p.length, nL = s.l.length, N = nP + nL;
+    const fa = below(s.p, t), tr = nP - fa, ta = below(s.l, t), fr = nL - ta;
     const prec = tr + fr ? tr / (tr + fr) : 0, rec = tr / nP;
     return { ta, tr, fa, fr, far: fa / nP, frr: fr / nL, acc: (ta + tr) / N, prec, rec, f1: prec + rec ? 2 * prec * rec / (prec + rec) : 0 };
   }
   function eerPoint(m) {
     let best = null;
-    m._cand.forEach(c => { const r = rates(m, c), d = Math.abs(r.far - r.frr); if (!best || d < best.d) best = { d, c }; });
+    st(m).cand.forEach(c => { const r = rates(m, c), d = Math.abs(r.far - r.frr); if (!best || d < best.d) best = { d, c }; });
     return best.c;
   }
   function presetT(m, p) {
+    const cand = st(m).cand;
     if (p === 'default') return 0.5;
     if (p === 'eer') return eerPoint(m);
-    if (p === 'sec') { for (let i = m._cand.length - 1; i >= 0; i--) if (rates(m, m._cand[i]).far <= 0.05) return m._cand[i]; return 0; }
-    if (p === 'use') { for (const c of m._cand) if (rates(m, c).frr <= 0.01) return c; return 1; }
+    if (p === 'sec') { for (let i = cand.length - 1; i >= 0; i--) if (rates(m, cand[i]).far <= 0.05) return cand[i]; return 0; }
+    if (p === 'use') { for (const c of cand) if (rates(m, c).frr <= 0.01) return c; return 1; }
   }
 
-  let cur = Math.max(0, M.findIndex(m => m.name === 'XGBoost')), t = 0.5, preset = 'default';
   const $ = id => document.getElementById(id);
   const slider = $('t');
 
-  // header + facts
-  const I = DATA.info;
-  $('sub').textContent = `테스트 URL ${fmt(I.test_rows)}개 (정상 ${fmt(I.test_legit)} · 피싱 ${fmt(I.test_phish)})로 계산했어요. 차단 기준을 움직이면 피싱을 얼마나 막고 정상 사이트를 얼마나 잘못 막는지가 바로 바뀌어요.`;
-  $('facts').innerHTML = [
-    `전체 ${fmt(I.rows)}행 중 서로 다른 특징 조합은 ${fmt(I.distinct_rows)}개뿐이에요.`,
-    `특징이 완전히 같은데 정상·피싱 라벨이 섞인 조합이 ${fmt(I.mixed_vectors)}개(${fmt(I.mixed_rows)}행)라, 어떤 모델도 정확도 ${pct(I.accuracy_ceiling)}를 넘기 어려워요.`,
-    `테스트 행의 ${pct(I.test_overlap_with_train)}는 학습 데이터에 똑같은 특징 행이 있어서, 처음 보는 피싱에 대한 성능은 이보다 낮을 수 있어요.`
-  ].map(s => `<li>${s}</li>`).join('');
+  // header + facts, per test set
+  function setText(key) {
+    const I = SETS[key].info;
+    if (key === 'ext2') {
+      return {
+        sub: `확장안 2 탐지기: 원본 저장소의 URL 문자열 ${fmt(I.test_rows)}개 (정상 ${fmt(I.test_legit)} · 피싱 ${fmt(I.test_phish)})로 계산했어요. "공격 후"를 누르면 공격자가 고친 피싱 URL로 다시 계산해요.`,
+        title: '확장안 2 데이터와 공격',
+        facts: [
+          `학습과 테스트에 같은 사이트가 나오지 않게 호스트 단위로 나눴어요 (테스트 사이트 ${fmt(I.test_hosts)}개, 확장안 2의 첫 번째 분할).`,
+          `공격자는 피싱 URL의 호스트는 그대로 두고 경로와 쿼리만 최대 ${I.attack_budget}번 고쳐서 P(피싱)을 최대한 낮춰요. 정상 URL은 그대로예요.`,
+          `공격은 점수가 0.5 아래로 내려가도 멈추지 않고 ${I.attack_budget}번을 다 써요. 그래야 기준을 낮췄을 때의 방어 효과가 부풀려지지 않아요. 기준 0.5에서는 확장안 2의 공격과 결과가 같아요.`,
+          `확장안 2 보고서의 수치는 분할 5개의 평균이라 여기 값과 조금 달라요.`
+        ]
+      };
+    }
+    return {
+      sub: `확장안 1 모델: 테스트 URL ${fmt(I.test_rows)}개 (정상 ${fmt(I.test_legit)} · 피싱 ${fmt(I.test_phish)})로 계산했어요. 차단 기준을 움직이면 피싱을 얼마나 막고 정상 사이트를 얼마나 잘못 막는지가 바로 바뀌어요.`,
+      title: '데이터 한계',
+      facts: [
+        `전체 ${fmt(I.rows)}행 중 서로 다른 특징 조합은 ${fmt(I.distinct_rows)}개뿐이에요.`,
+        `특징이 완전히 같은데 정상·피싱 라벨이 섞인 조합이 ${fmt(I.mixed_vectors)}개(${fmt(I.mixed_rows)}행)라, 어떤 모델도 정확도 ${pct(I.accuracy_ceiling)}를 넘기 어려워요.`,
+        `테스트 행의 ${pct(I.test_overlap_with_train)}는 학습 데이터에 똑같은 특징 행이 있어서, 처음 보는 피싱에 대한 성능은 이보다 낮을 수 있어요.`
+      ]
+    };
+  }
 
-  // model buttons + table
-  $('models').innerHTML = M.map((m, i) => `<button type="button" data-i="${i}">${m.name}</button>`).join('');
-  $('tbody').innerHTML = M.map((m, i) => `<tr tabindex="0" data-i="${i}"><td>${m.name}</td><td class="num">${m.features}</td><td class="num">${pct(m.eer)}</td><td class="num">${m.auc.toFixed(3)}</td><td class="num">${pct(m.acc)}</td><td class="num">${pct(m.f1)}</td><td class="num">${pct(m.far)}</td><td class="num">${pct(m.frr)}</td><td class="num">${m.us.toFixed(1)}</td></tr>`).join('');
-  $('models').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectModel(+b.dataset.i); });
-  $('tbody').addEventListener('click', e => { const r = e.target.closest('tr'); if (r) selectModel(+r.dataset.i); });
-  $('tbody').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const r = e.target.closest('tr'); if (r) { e.preventDefault(); selectModel(+r.dataset.i); } } });
+  // model buttons (grouped by test set) + table
+  const groups = Object.keys(SETS).map(k => ({ key: k, title: SETS[k].title, idx: M.map((m, i) => i).filter(i => M[i].set === k) }));
+  $('models').innerHTML = groups.map(g => `<div class="mg"><span class="gl">${g.title}</span><div class="seg">${g.idx.map(i => `<button type="button" data-i="${i}">${M[i].name}</button>`).join('')}</div></div>`).join('');
+  const dash = '<span style="color:var(--ink-3)">–</span>';
+  $('tbody').innerHTML = groups.map(g => (groups.length > 1 ? `<tr class="grp"><td colspan="10">${g.title}</td></tr>` : '') + g.idx.map(i => {
+    const m = M[i];
+    return `<tr tabindex="0" data-i="${i}"><td>${m.name}</td><td class="num">${m.features}</td><td class="num">${pct(m.eer)}</td><td class="num">${m.auc.toFixed(3)}</td><td class="num">${pct(m.acc)}</td><td class="num">${pct(m.f1)}</td><td class="num">${pct(m.far)}</td><td class="num">${pct(m.frr)}</td><td class="num">${m.attacked ? pct(m.far_attack) : dash}</td><td class="num">${m.attacked ? pct(m.eer_attack) : dash}</td></tr>`;
+  }).join('')).join('');
+  $('models').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) selectModel(+b.dataset.i); });
+  $('tbody').addEventListener('click', e => { const r = e.target.closest('tr[data-i]'); if (r) selectModel(+r.dataset.i); });
+  $('tbody').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const r = e.target.closest('tr[data-i]'); if (r) { e.preventDefault(); selectModel(+r.dataset.i); } } });
   $('presets').addEventListener('click', e => { const b = e.target.closest('button'); if (b) applyPreset(b.dataset.p); });
+  $('attack').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) setMode(b.dataset.m); });
   slider.addEventListener('input', () => { t = parseFloat(slider.value); preset = null; render(); });
 
-  function selectModel(i) { cur = i; if (preset) t = presetT(M[cur], preset); render(); }
+  function selectModel(i) { cur = i; if (!M[cur].attacked) mode = 'clean'; if (preset) t = presetT(M[cur], preset); render(); }
+  function setMode(md) { mode = md; if (preset) t = presetT(M[cur], preset); render(); }
   function applyPreset(p) { preset = p; t = presetT(M[cur], p); render(); }
   function setT(v) { t = Math.min(1, Math.max(0, v)); preset = null; render(); }
 
@@ -277,7 +329,7 @@ const DATA = /*__DATA__*/null;
   function curveSVG(m, r) {
     const pts = { far: [], frr: [] };
     for (let k = 0; k <= 500; k++) { const tt = k / 500, q = rates(m, tt); pts.far.push(`${cx(tt).toFixed(1)},${cy(q.far).toFixed(1)}`); pts.frr.push(`${cx(tt).toFixed(1)},${cy(q.frr).toFixed(1)}`); }
-    const te = eerPoint(m), ye = m.eer;
+    const te = eerPoint(m), ye = eerOf(m);
     let g = '';
     [0, 0.25, 0.5, 0.75, 1].forEach(v => {
       g += `<line x1="${cm.l}" x2="${CW - cm.r}" y1="${cy(v)}" y2="${cy(v)}" stroke="var(--grid)" stroke-width="1"/>`;
@@ -291,13 +343,13 @@ const DATA = /*__DATA__*/null;
     g += `<text x="${cx(0) + 6}" y="${cy(1) - 6}">FRR</text><text x="${cx(1) - 6}" y="${cy(1) - 6}" text-anchor="end">FAR</text>`;
     g += `<circle cx="${cx(te)}" cy="${cy(ye)}" r="5" fill="var(--ink)" stroke="var(--surface)" stroke-width="2"/>`;
     const eerLeft = te > 0.6;
-    g += `<text x="${cx(te) + (eerLeft ? -9 : 9)}" y="${cy(ye) - 9}" text-anchor="${eerLeft ? 'end' : 'start'}" class="tlabel">EER ${pct(m.eer)}</text>`;
+    g += `<text x="${cx(te) + (eerLeft ? -9 : 9)}" y="${cy(ye) - 9}" text-anchor="${eerLeft ? 'end' : 'start'}" class="tlabel">EER ${pct(ye)}</text>`;
     g += `<line x1="${cx(t)}" x2="${cx(t)}" y1="${cm.t - 6}" y2="${CH - cm.b}" stroke="var(--ink)" stroke-width="1.5"/>`;
     g += `<circle cx="${cx(t)}" cy="${cy(r.far)}" r="4.5" fill="var(--phish)" stroke="var(--surface)" stroke-width="2"/>`;
     g += `<circle cx="${cx(t)}" cy="${cy(r.frr)}" r="4.5" fill="var(--legit)" stroke="var(--surface)" stroke-width="2"/>`;
     g += `<line id="cross" x1="0" x2="0" y1="${cm.t}" y2="${CH - cm.b}" stroke="var(--ink-3)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
     g += `<rect id="hit" x="${cm.l}" y="0" width="${CW - cm.l - cm.r}" height="${CH - cm.b + 4}" fill="transparent" style="cursor:crosshair"/>`;
-    return `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="차단 기준에 따른 FAR와 FRR 곡선. EER ${pct(m.eer)}">${g}</svg><div class="tip" hidden></div>`;
+    return `<svg viewBox="0 0 ${CW} ${CH}" role="img" aria-label="차단 기준에 따른 FAR와 FRR 곡선. EER ${pct(ye)}">${g}</svg><div class="tip" hidden></div>`;
   }
   function svgX(svg, evt) { const b = svg.getBoundingClientRect(); return (evt.clientX - b.left) / b.width * CW; }
   let dragging = false;
@@ -337,7 +389,8 @@ const DATA = /*__DATA__*/null;
   }
   function histSVG(m) {
     const L = new Array(BINS).fill(0), P = new Array(BINS).fill(0);
-    m.scores.forEach((s, i) => { const b = Math.min(BINS - 1, Math.floor(s * BINS)); (y[i] === 1 ? P : L)[b]++; });
+    const y = m._y;
+    st(m).scores.forEach((s, i) => { const b = Math.min(BINS - 1, Math.floor(s * BINS)); (y[i] === 1 ? P : L)[b]++; });
     const max = Math.max(...L, ...P, 1);
     const base = hm.t + (HH - hm.t - hm.b) / 2, half = (HH - hm.t - hm.b) / 2 - 4;
     const hy = c => c / max * half;
@@ -377,16 +430,23 @@ const DATA = /*__DATA__*/null;
     const m = M[cur], r = rates(m, t);
     slider.value = t;
     $('tval').textContent = t > 1 ? '1.000+' : t.toFixed(3);
-    document.querySelectorAll('#models button').forEach((b, i) => b.setAttribute('aria-pressed', i === cur));
-    document.querySelectorAll('#tbody tr').forEach((tr, i) => tr.setAttribute('aria-selected', i === cur));
+    document.querySelectorAll('#models button[data-i]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === cur));
+    document.querySelectorAll('#tbody tr[data-i]').forEach(tr => tr.setAttribute('aria-selected', +tr.dataset.i === cur));
     document.querySelectorAll('.preset').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === preset));
+    document.querySelectorAll('#attack button').forEach(b => { b.disabled = !m.attacked && b.dataset.m === 'attack'; b.setAttribute('aria-pressed', b.dataset.m === (attacked(m) ? 'attack' : 'clean')); });
+    $('atk-hint').textContent = m.attacked ? '' : '확장안 2 탐지기에서 볼 수 있어요';
+    const T = setText(m.set);
+    $('sub').textContent = T.sub;
+    $('facts-title').textContent = T.title;
+    $('facts').innerHTML = T.facts.map(s => `<li>${s}</li>`).join('');
+    $('hist-phish').textContent = attacked(m) ? '피싱 사이트 · 공격 후 (아래)' : '피싱 사이트 (아래)';
     $('k-far').textContent = pct(r.far);
     $('k-frr').textContent = pct(r.frr);
     $('k-acc').textContent = pct(r.acc);
     $('k-f1').textContent = pct(r.f1);
     $('k-pr').textContent = `Precision ${pct(r.prec)} · Recall ${pct(r.rec)}`;
-    $('k-eer').textContent = pct(m.eer);
-    $('sentence').innerHTML = `${m.name}, 기준 <b class="num">${t > 1 ? '1.000+' : t.toFixed(3)}</b>이면 피싱 사이트 1,000개 중 <b class="num">${Math.round(r.far * 1000)}</b>개가 통과하고, 정상 사이트 1,000개 중 <b class="num">${Math.round(r.frr * 1000)}</b>개가 잘못 차단돼요.`;
+    $('k-eer').textContent = pct(eerOf(m));
+    $('sentence').innerHTML = `${attacked(m) ? '<b>공격 후</b> ' : ''}${m.name}, 기준 <b class="num">${t > 1 ? '1.000+' : t.toFixed(3)}</b>이면 피싱 사이트 1,000개 중 <b class="num">${Math.round(r.far * 1000)}</b>개가 통과하고, 정상 사이트 1,000개 중 <b class="num">${Math.round(r.frr * 1000)}</b>개가 잘못 차단돼요.`;
     const cell = (t1, n, err) => `<div class="cell${err ? ' err' : ''}"><span class="t">${t1}</span><span class="n num">${fmt(n)}</span></div>`;
     $('matrix').innerHTML = `<span></span><span class="hd">허용 (Accept)</span><span class="hd">차단 (Reject)</span>`
       + `<span class="rh">정상 사이트</span>${cell('TA', r.ta)}${cell('FR', r.fr, true)}`

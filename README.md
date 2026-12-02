@@ -145,8 +145,11 @@ streamlit run app.py
 ```bash
 pip install -r extensions/auth_metrics/requirements.txt
 python extensions/auth_metrics/reproduce.py      # 시드 5개로 재현 (약 1분 20초)
+python extensions/auth_metrics/ext2_scores.py    # (선택) 확장안 2 탐지기 점수, 공격 전/후 (약 10초)
 python extensions/auth_metrics/auth_metrics.py   # FAR·FRR·EER 계산 + 대시보드 생성 (약 15초)
 ```
+
+`ext2_scores.py`를 돌리려면 `pip install -r extensions/adversarial/requirements.txt`도 필요합니다.
 
 결과는 `extensions/auth_metrics/results/`에 저장됩니다. `extensions/auth_metrics/results/dashboard.html`을 브라우저로 열면 인터넷 없이도 대시보드가 동작합니다.
 자세한 내용은 [extensions/auth_metrics/README.md](extensions/auth_metrics/README.md)를 보세요.
@@ -179,6 +182,7 @@ python extensions/auth_metrics/auth_metrics.py   # FAR·FRR·EER 계산 + 대시
 
 - **기본 기준의 허점:** 정확도 85.9%인 XGBoost도 기본 기준(0.5)에서는 피싱 사이트의 20.4%를 통과시키고(FAR), 정상 사이트의 7.5%를 차단합니다(FRR).
 - **보안과 사용성의 맞교환:** 피싱 통과를 5% 이하로 낮추려면 정상 사이트의 54.2%를 차단해야 합니다. 대시보드에서 이 기준을 슬라이더로 바꿔 볼 수 있습니다.
+- **확장안 2와 연결:** 확장안 2의 탐지기도 대시보드에 넣고 "공격 전/후"를 바꿔 볼 수 있습니다. URL 수정 공격은 FAR을 올리는 공격이고 기준을 낮춰도 잘 돌아오지 않아서, 공격 내성은 확장안 2처럼 특징과 학습을 바꿔야 얻을 수 있습니다.
 
 | 모델 | 정확도 | F1 | FAR (피싱 통과) | FRR (정상 차단) | EER |
 |---|---|---|---|---|---|
